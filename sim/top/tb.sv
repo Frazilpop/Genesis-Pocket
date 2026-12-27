@@ -187,6 +187,20 @@ module tb;
             bwr(32'h10000000 + i, {rom[i], rom[i + 1], rom[i + 2], rom[i + 3]}, 41);
     endtask
 
+    task automatic write_save(input int sav_size);
+        for (int i = 0; i < sav_size; i += 4) begin
+            automatic int w = i / 2;
+            bwr(32'h60000000 + i, {8'(w), 8'(w >> 8), 8'(w + 2), 8'((w + 2) >> 8)}, 41);
+        end
+    endtask
+    // an emulator's, cut short: FF on the even bytes, the last word padded past its end
+    task automatic write_save_emulator(input int sav_size);
+        for (int i = 0; i < sav_size; i += 4) begin
+            automatic logic [7:0] b1 = 8'((i / 2) * 37 + 5), b3 = 8'((i / 2 + 1) * 37 + 5);
+            bwr(32'h60000000 + i, {8'hFF, b1, i + 2 < sav_size ? 8'hFF : 8'hA5, i + 3 < sav_size ? b3 : 8'hA5}, 41);
+        end
+    endtask
+
     // The Pocket's start of a game: into reset, the table, the ROM, the save, out. Analogue's
     // documents have a saved setting written just before Reset Exit, with the core just
     // loaded and its registers as they start; row_before_exit is the region's rows that way.
@@ -213,10 +227,7 @@ module tb;
         if (sav_size != 0) begin
             host(16'h0082, 32'd10, sav_size, code);
             ok(code == 0, "the save's slot is granted");
-            for (int i = 0; i < sav_size; i += 4) begin
-                automatic int w = i / 2;
-                bwr(32'h60000000 + i, {8'(w), 8'(w >> 8), 8'(w + 2), 8'((w + 2) >> 8)}, 41);
-            end
+            write_save(sav_size);
             tick(200);
         end
         if (anz_start_word >= 0) begin
@@ -231,6 +242,55 @@ module tb;
         tick(2000);
         `ifndef CONSOLE
         ok(s.romsz == rom_size / 2, $sformatf("the game's size reaches the console: %h", s.romsz));
+        `endif
+    endtask
+
+    // The same start as the loader makes it: what src/loader/loader.asm sent, run on
+    // sim/loader/chip32.py for files of these sizes, played on the bridge. The slots' table
+    // starts empty and the last game is still running, so what the loader leaves out shows.
+    int  loader_bitstream = -1;
+    task automatic start_by_loader(input string path);
+        logic [15:0] code;
+        string op;
+        int a, b, fd, n = 0;
+        bit let_go = 0, done = 0;
+        fd = $fopen(path, "r");
+        ok(fd != 0, {path, " is there"});
+        if (fd == 0) return;
+        bwr(32'hF8002000, 32'd0); bwr(32'hF8002004, 32'd0); bwr(32'hF8002008, 32'd0);
+        fork
+            while (!done) begin @(negedge clk_74a); if (n > 2 && s.reset_n) let_go = 1; end
+        join_none
+        while ($fscanf(fd, "%s %h %h", op, a, b) == 3) begin
+            n++;
+            case (op)
+                "b": loader_bitstream = a;
+                "w": bwr(a, b);
+                "f": begin
+                    host(16'h0082, a, b, code);
+                    ok(code == 0, $sformatf("the loader: slot %0d is granted", a));
+                    if (a == 0) begin ok(b == rom_size, "the loader: the ROM's size"); write_rom(); end
+                    else if (a == 10 && b < 65536) write_save_emulator(b);
+                    else if (a == 10) write_save(b);
+                    else if (a == 330) anz_file(32'(anz_start_word));
+                    else ok(0, $sformatf("the loader: slot %0d", a));
+                    tick(200);
+                end
+                "c": host(16'h008F, 0, 0, code);
+                default: ok(0, {"the loader's script: ", op});
+            endcase
+            if (n == 2) tick(20);   // (the reset, through to the console's clock)
+        end
+        $fclose(fd);
+        ok(n > 4, $sformatf("the loader's script, %0d lines", n));
+        tick(20);
+        done = 1;
+        ok(!let_go, "the loader: the console in reset from the core's start to the Pocket's");
+        // the saved rows and Reset Exit, as after any start
+        host(16'h0011, 0, 0, code);
+        tick(2000);
+        `ifndef CONSOLE
+        ok(s.romsz == rom_size / 2, $sformatf("the loader: the game's size reaches the console: %h", s.romsz));
         `endif
     endtask
 

@@ -856,6 +856,10 @@ wire [15:0] SVP_DRAM_DO;
 wire        SVP_DRAM_WE;
 wire [15:0] SVP_DRAM_DI = BRAM_DO;
 
+// The chip is only in the bitstream built with SVP_CHIP (ap_core_svp.qsf), which the
+// loader starts for Virtua Racing. Without it SVP_QUIRK is never set, and what is
+// left here is the chip as it stood in its reset: no word from it, no request.
+`ifdef SVP_CHIP
 reg SVP_CLKEN;
 always @(posedge MCLK) SVP_CLKEN <= ~reset & ~SVP_CLKEN & ~ss_freeze;   // (a save state: held, the memory machine finishes)
 
@@ -897,6 +901,20 @@ SVP svp
 	.SS_IR_Q(svp_ss_ir),
 	.SS_QUIET(svp_ss_quiet)
 );
+`else
+assign SVP_DO       = 16'd0;
+assign SVP_DTACK_N  = 1'b1;
+assign SVP_DRAM_A   = 16'd0;
+assign SVP_DRAM_DO  = 16'd0;
+assign SVP_DRAM_WE  = 1'b0;
+assign ROM_ADDR2    = 24'd0;
+assign ROM_REQ2     = 1'b0;
+assign svp_ss_so    = 16'd0;
+assign svp_ss_ra    = 16'd0;
+assign svp_ss_rb    = 16'd0;
+assign svp_ss_ir    = 16'd0;
+assign svp_ss_quiet = 1'b0;
+`endif
 
 
 //-----------------------------------------------------------------------

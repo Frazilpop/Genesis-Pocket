@@ -4,9 +4,10 @@
 #   tools/deploy.sh [/Volumes/NAME]   copy the core onto the Pocket's card
 #   tools/deploy.sh --status          is the current build on the card?
 #
-# Copies dist/Cores/frazilpop.Genesis (the bitstream tools/build.sh made and
-# the core's JSONs) onto the card, replacing the folder whole, and checks the
-# bitstream byte for byte. The card is the volume with Analogue_Pocket.json at
+# Copies dist/Cores/frazilpop.Genesis (the two bitstreams tools/build.sh made,
+# every game's and Virtua Racing's, the loader that picks between them and the
+# core's JSONs) onto the card, replacing the folder whole, and checks the three
+# byte for byte. The card is the volume with Analogue_Pocket.json at
 # its root, in the Mac's reader or the Pocket's own over USB.
 #
 # The games are the card's own: every Genesis core reads Assets/genesis/common,
@@ -25,8 +26,12 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 CORE="frazilpop.Genesis"
 DIST="$REPO/dist"
 BIN="$DIST/Cores/$CORE/bitstream.rbf_r"
+SVP="$DIST/Cores/$CORE/svp.rbf_r"
+PARTS="bitstream.rbf_r svp.rbf_r loader.bin"
 RECORD="$REPO/build/deployed.txt"
-[ -f "$BIN" ] || { echo "no $BIN - run tools/build.sh first"; exit 1; }
+for p in $PARTS; do
+	[ -f "$DIST/Cores/$CORE/$p" ] || { echo "no $DIST/Cores/$CORE/$p - run tools/build.sh first"; exit 1; }
+done
 
 VOL="" STATUS=0
 for a in "$@"; do
@@ -44,20 +49,23 @@ find_card() {
 }
 
 if [ $STATUS = 1 ]; then
-	s=$(sha "$BIN")
-	echo "Build:   $(built), SHA-256 ${s:0:12}"
+	s=$(sha "$BIN") v=$(sha "$SVP")
+	echo "Build:   $(built), SHA-256 ${s:0:12}, Virtua Racing's ${v:0:12}"
 	last=$(sed -n 's/^sha256 //p' "$RECORD" 2>/dev/null || true)
+	lastv=$(sed -n 's/^svp //p' "$RECORD" 2>/dev/null || true)
 	if [ -z "$last" ]; then
 		echo "Card:    no deploy recorded"
 	else
-		echo "Card:    got the build of $(sed -n 's/^built //p' "$RECORD") at $(sed -n 's/^deployed //p' "$RECORD"), SHA-256 ${last:0:12}"
+		echo "Card:    got the build of $(sed -n 's/^built //p' "$RECORD") at $(sed -n 's/^deployed //p' "$RECORD"), SHA-256 ${last:0:12}, Virtua Racing's ${lastv:0:12}"
 	fi
 	if [ -n "$VOL" ] || find_card; then
-		f="$VOL/Cores/$CORE/bitstream.rbf_r"
-		[ -f "$f" ] && last=$(sha "$f") || last=none
-		echo "         (checked on the mounted card, $VOL: ${last:0:12})"
+		f="$VOL/Cores/$CORE"
+		[ -f "$f/bitstream.rbf_r" ] && last=$(sha "$f/bitstream.rbf_r") || last=none
+		[ -f "$f/svp.rbf_r" ] && lastv=$(sha "$f/svp.rbf_r") || lastv=none
+		cmp -s "$DIST/Cores/$CORE/loader.bin" "$f/loader.bin" || { echo "         (the loader on the card isn't this one)"; last=none; }
+		echo "         (checked on the mounted card, $VOL: ${last:0:12}, ${lastv:0:12})"
 	fi
-	if [ "$last" = "$s" ]; then echo "UP TO DATE - the card has the current build"
+	if [ "$last" = "$s" ] && [ "$lastv" = "$v" ]; then echo "UP TO DATE - the card has the current build"
 	else echo "NOT ON THE CARD - the current build has not been deployed: tools/deploy.sh"; exit 1; fi
 	exit 0
 fi
@@ -83,7 +91,9 @@ echo $$ >"$LOCK/pid"
 rm -rf "$VOL/Cores/$CORE"
 mkdir -p "$VOL/Cores"
 cp -R "$DIST/Cores/$CORE" "$VOL/Cores/"
-cmp -s "$BIN" "$VOL/Cores/$CORE/bitstream.rbf_r" || { echo "the bitstream on the card differs from the build"; exit 1; }
+for p in $PARTS; do
+	cmp -s "$DIST/Cores/$CORE/$p" "$VOL/Cores/$CORE/$p" || { echo "$p on the card differs from the build"; exit 1; }
+done
 echo "Copied the core ($CORE) to $VOL"
 
 # the platform's name, only when the card has none; its image, when it differs
@@ -101,6 +111,7 @@ mkdir -p "$VOL/Assets/genesis/common"
 mkdir -p "$(dirname "$RECORD")"
 {
 	echo "sha256 $(sha "$BIN")"
+	echo "svp $(sha "$SVP")"
 	echo "built $(built)"
 	echo "commit $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo '?')"
 	echo "deployed $(date '+%Y-%m-%d %H:%M')"

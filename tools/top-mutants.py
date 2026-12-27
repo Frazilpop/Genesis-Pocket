@@ -85,6 +85,8 @@ if gone:
 good = sorted(open(os.path.join(ROOT, 'build/top-sim/new/hash.log')).read().split('\n'))
 # the parts of the session that run left out of it (top-test.sh --against: an older revision's), so of these too
 plus = open(os.path.join(ROOT, 'build/top-sim/new/plusargs')).read().split() if os.path.exists(os.path.join(ROOT, 'build/top-sim/new/plusargs')) else []  # (order within a moment: the model's)
+if '+no_svp' in plus:
+    sys.exit('top-mutants.py: the last tools/top-test.sh --against was the main bitstream\'s; run it without --main first')
 files = ['core_bridge_cmd.v', 'data_loader.sv', 'data_unloader.sv', 'sound_i2s.sv', 'sync_fifo.sv', 'save_layout.sv',
          'state_bridge.sv', 'video_hold.sv', 'pal_clock.sv', 'rtl/sdram.sv', 'rtl/cofi.sv', 'rtl/lightgun.sv',
          'pocket_analogizer.sv'] + ['../analogizer/' + f for f in (
@@ -92,7 +94,7 @@ files = ['core_bridge_cmd.v', 'data_loader.sv', 'data_unloader.sv', 'sound_i2s.s
              'pcengine_gc.v', 'pcengine_game_controller_multitap.v', 'yc_out.sv')] + [
          '../../../build/top-sim/anz/scandoubler_sim.v', '../../../build/top-sim/anz/serlatch_gc_sim.v']  # top-test.sh's copies
 flags = ('--binary --timing -j 2 -O3 --x-assign 0 --x-initial 0 -Wno-fatal -Wno-lint -Wno-style -Wno-MULTIDRIVEN -Wno-COMBDLY '
-         '-Wno-LATCH -Wno-UNOPTFLAT -Wno-INITIALDLY -Wno-PROCASSWIRE -Wno-TIMESCALEMOD -Wno-SYMRSVDWORD -CFLAGS -O1 --top-module tb').split()
+         '-Wno-LATCH -Wno-UNOPTFLAT -Wno-INITIALDLY -Wno-PROCASSWIRE -Wno-TIMESCALEMOD -Wno-SYMRSVDWORD -CFLAGS -O1 --top-module tb -DSVP_CHIP').split()
 if 'pocket_analogizer' in src:
     flags.append('-DANZ')   # the bench's Analogizer part, as top-test.sh builds it
 

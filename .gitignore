@@ -4,9 +4,10 @@
 /src/fpga/db
 /src/fpga/incremental_db
 /src/fpga/output_files
-# The bitstream tools/build.sh writes into dist for the card. Each Mac builds
-# its own; it never goes in git.
+# The bitstreams tools/build.sh writes into dist for the card. Each Mac builds
+# its own; they never go in git.
 /dist/Cores/*/bitstream.rbf_r
+/dist/Cores/*/svp.rbf_r
 # Written with the date by Analogue's pre-flow script on every compile.
 /src/fpga/apf/build_id.mif
 # Repos cloned to read beside this one, never committed
@@ -16,6 +17,7 @@
 /roms/
 *.bin.rom
 .DS_Store
+__pycache__/
 
 # The working notes, kept on disk and never published.
 /CLAUDE.md

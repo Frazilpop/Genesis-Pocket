@@ -5,9 +5,9 @@
 #
 # One zip with Cores/, Platforms/ and Assets/ at its root, as it goes onto the
 # card: dist/ as git tracks it (no .DS_Store, no .keep, the platform banner
-# included) and the released bitstream, build/release/bitstream.rbf_r, which
-# is refused unless its SHA-256 is the one below: the bitstream played through
-# on the Pocket. VERSION is core.json's. The zip's dates are the commit's, so
+# included) and the two released bitstreams, build/release/bitstream.rbf_r and
+# svp.rbf_r (Virtua Racing's), each refused unless its SHA-256 is the one below:
+# the bitstreams played through on the Pocket. VERSION is core.json's. The zip's dates are the commit's, so
 # the same commit makes the same zip.
 #
 # Refused too: changes to dist/ not committed, a core folder whose name isn't
@@ -18,8 +18,11 @@
 
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-BITSTREAM_SHA256=cb355827859c31305beebeafa5feca7741d69134972111a6a23e68de66ac8911
+# (1.0.1 was one bitstream, cb355827859c; these are set when the next is played)
+BITSTREAM_SHA256=not-yet-played
+SVP_SHA256=not-yet-played
 BIN="$REPO/build/release/bitstream.rbf_r"
+SVP="$REPO/build/release/svp.rbf_r"
 OUT="$REPO/build/release"
 cd "$REPO"
 
@@ -28,6 +31,9 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
 [ -f "$BIN" ] || die "no $BIN"
 [ "$(sha "$BIN")" = "$BITSTREAM_SHA256" ] || die "$BIN is not the released bitstream (SHA-256 $(sha "$BIN"), expected $BITSTREAM_SHA256)"
+[ -f "$SVP" ] || die "no $SVP"
+[ "$(sha "$SVP")" = "$SVP_SHA256" ] || die "$SVP is not the released bitstream (SHA-256 $(sha "$SVP"), expected $SVP_SHA256)"
+bash tools/loader.sh --check
 [ -z "$(git status --porcelain -- dist)" ] || die "dist/ has changes not committed"
 
 cores=$(git ls-files dist/Cores | cut -d/ -f3 | sort -u)
@@ -53,6 +59,7 @@ git ls-files -z dist | while IFS= read -r -d '' f; do
 	cp "$f" "$STAGE/$rel"
 done
 cp "$BIN" "$STAGE/Cores/$cores/bitstream.rbf_r"
+cp "$SVP" "$STAGE/Cores/$cores/svp.rbf_r"
 
 STAMP=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M.%S)
 find "$STAGE" -exec env TZ=UTC touch -t "$STAMP" {} +
@@ -72,9 +79,10 @@ while IFS= read -r -d '' f; do
 	n=$((n + 1))
 done < <(git ls-files -z dist)
 cmp -s "$BIN" "$CHECK/Cores/$cores/bitstream.rbf_r" || die "the bitstream differs"
-extra=$(cd "$CHECK" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | grep -vxF -f <(git -C "$REPO" ls-files dist | sed 's|^dist/||'; echo "Cores/$cores/bitstream.rbf_r") || true)
+cmp -s "$SVP" "$CHECK/Cores/$cores/svp.rbf_r" || die "Virtua Racing's bitstream differs"
+extra=$(cd "$CHECK" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | grep -vxF -f <(git -C "$REPO" ls-files dist | sed 's|^dist/||'; echo "Cores/$cores/bitstream.rbf_r"; echo "Cores/$cores/svp.rbf_r") || true)
 [ -z "$extra" ] || die "the zip holds files dist/ doesn't: $extra"
 
 echo "$ZIP"
-echo "  $cores $VERSION ($DATE), $((n + 1)) files, the bitstream ${BITSTREAM_SHA256:0:12}"
+echo "  $cores $VERSION ($DATE), $((n + 2)) files, the bitstreams ${BITSTREAM_SHA256:0:12} and ${SVP_SHA256:0:12}"
 echo "  SHA-256 $(sha "$ZIP")"

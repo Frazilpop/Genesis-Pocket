@@ -21,13 +21,19 @@
             "hardware": {
                 "link_port": false,
                 "cartridge_adapter": 0
-            }
+            },
+            "chip32_vm": "loader.bin"
         },
         "cores": [
             {
-                "name": "default",
+                "name": "main",
                 "id": 0,
                 "filename": "bitstream.rbf_r"
+            },
+            {
+                "name": "svp",
+                "id": 1,
+                "filename": "svp.rbf_r"
             }
         ]
     }

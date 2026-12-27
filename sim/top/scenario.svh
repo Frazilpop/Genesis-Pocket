@@ -201,7 +201,7 @@ endtask
 // holds the odd bytes in order, FF after, and the last bridge word's padding nowhere.
 task automatic test_save_emulator();
     logic [15:0] code;
-    int bad = 0, n = 0;
+    int n = 0;
     localparam int SZ = 16382;
     host(16'h0010, 0, 0, code);
     bwr(32'hF8002000, 32'd0); bwr(32'hF8002004, rom_size); bwr(32'hF8002008, 32'd10);
@@ -210,10 +210,7 @@ task automatic test_save_emulator();
     tick(200);
     host(16'h0082, 32'd10, SZ, code);
     ok(code == 0, "an emulator's save: its slot is granted");
-    for (int i = 0; i < SZ; i += 4) begin
-        automatic logic [7:0] b1 = 8'((i / 2) * 37 + 5), b3 = 8'((i / 2 + 1) * 37 + 5);
-        bwr(32'h60000000 + i, {8'hFF, b1, i + 2 < SZ ? 8'hFF : 8'hA5, i + 3 < SZ ? b3 : 8'hA5}, 41);
-    end
+    write_save_emulator(SZ);
     tick(200);
     host(16'h008F, 0, 0, code);
     host(16'h0011, 0, 0, code);
@@ -221,6 +218,11 @@ task automatic test_save_emulator();
     ok(!s.reset_n, "an emulator's save: the console waits while it is put in place");
     while (!s.reset_n && n < 1000000) begin tick(100); n += 100; end
     ok(s.reset_n, $sformatf("an emulator's save: the console goes, %0d clocks after Reset Exit", n));
+    emulator_save_is_in();
+endtask
+
+task automatic emulator_save_is_in();
+    int bad = 0;
     for (int i = 0; i < 32768; i++) begin
         automatic logic [7:0] lo = 2 * i < 8191 ? 8'((2 * i) * 37 + 5) : 8'hFF;
         automatic logic [7:0] hi = 2 * i + 1 < 8191 ? 8'((2 * i + 1) * 37 + 5) : 8'hFF;
@@ -531,6 +533,7 @@ task automatic run();
     ok(s.reset_n, "the game runs");
     ok(!s.pal && s.export_, "USA: 60 Hz, export");
     test_rom_reads("first game");
+    `ifndef LOADER_ONLY   // (tools/top-test.sh --loader: this game left running for the loader's starts, the rest left out)
     test_save_128k();
     $display("Game and save done, %0d ps", $time);
 
@@ -552,14 +555,22 @@ task automatic run();
     test_save_64k();
     $display("64 KB save done, %0d ps", $time);
 
-    // the SVP's game: the longer file, read as the ROM goes in
-    make_rom("MK-1229 ", "E", 'h4000);
-    start_game();
-    host_state_size(32'h00044000, "Virtua Racing");
-    ok(s.svp, "Virtua Racing's quirk");
-    ok(s.pal, "Europe alone: PAL by itself");
-    while (pll_busy || !s.reset_n) tick(100);
-
+    // the SVP's game: the longer file, read as the ROM goes in; in the bitstream with no SVP
+    // (the loader never sends it there) a game like any other. (+no_svp: neither, as an
+    // older core_top.sv has the SVP always)
+    if (!$test$plusargs("no_svp")) begin
+        make_rom("MK-1229 ", "E", 'h4000);
+        start_game();
+        `ifdef SVP_CHIP
+        host_state_size(32'h00044000, "Virtua Racing");
+        ok(s.svp, "Virtua Racing's quirk");
+        `else
+        host_state_size(32'h00034000, "Virtua Racing with no SVP");
+        ok(!s.svp, "no SVP, no quirk");
+        `endif
+        ok(s.pal, "Europe alone: PAL by itself");
+        while (pll_busy || !s.reset_n) tick(100);
+    end
 
     make_rom("T-TEST00", "U", 'h1000);
     start_game();
@@ -596,6 +607,53 @@ task automatic run();
         test_analogizer();
         $display("Analogizer done, %0d ps", $time);
     end
+    `endif
+    `endif
+    begin
+        automatic string dir;
+        if ($value$plusargs("loader=%s", dir)) begin
+            test_loader(dir);
+            $display("Loader done, %0d ps", $time);
+        end
+    end
+endtask
+
+// The loader's starts (tools/top-test.sh runs it for these files first), each over a game
+// left running, and what the core has after each
+task automatic test_loader(input string dir);
+    `ifdef SVP_CHIP
+    localparam int WANT = 1;
+    localparam string SERIAL = "MK-1229 ";
+    `else
+    localparam int WANT = 0;
+    localparam string SERIAL = "T-TEST00";
+    `endif
+    automatic int was;
+    make_rom(SERIAL, "U", 'h10000);
+    was = pll_starts;
+    start_by_loader({dir, "/save.txt"});
+    ok(s.reset_n || pll_starts != was, "the loader: held after the start only for the clock's change");
+    region_settled();   // (the game before this one was at 50 Hz)
+    ok(loader_bitstream == WANT, $sformatf("the loader: bitstream %0d", loader_bitstream));
+    ok(s.reset_n, "the loader: the game runs");
+    ok(s.svp == (WANT == 1), "the loader: the SVP for its game alone");
+    host_state_size(WANT == 1 ? 32'h00044000 : 32'h00034000, "the loader");
+    test_rom_reads("the loader");
+    test_save_128k();
+    make_rom(SERIAL, "U", 'h4000);
+    start_by_loader({dir, "/plain.txt"});
+    ok(s.reset_n, "the loader, no save: the game runs");
+    test_rom_reads("the loader, no save");
+    start_by_loader({dir, "/short.txt"});
+    region_settled();
+    emulator_save_is_in();
+    `ifdef ANZ
+    anz_start_word = anz_word(3, 1, 2, 0);
+    start_by_loader({dir, "/both.txt"});
+    anz_start_word = -1;
+    ok(ic.analogizer.cfg == 16'(anz_word(3, 1, 2, 0)), $sformatf("the loader: analogizer.bin's word reaches the module: %h", ic.analogizer.cfg));
+    test_save_128k();
+    anz_file(anz_word(0, 0, 0, 0));
     `endif
 endtask
 

@@ -14,7 +14,8 @@
 # --save-opt, --load-opt: an option of the simulation's for one run alone, as
 # --load-opt --pal60: a state made at 50 Hz loaded into a game started at 60.
 # With no ROM, the test ROM. Runs the simulation tools/sim.sh builds;
-# NO_BUILD=1 to run more than one at once on that build.
+# NO_BUILD=1 to run more than one at once on that build. SIM_MAIN=1: the main
+# bitstream's console, without Virtua Racing's chip.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 ROM=""; F=60; N=600; DELAY=0; NAME=""; POCKET=""; PRESS=(); LOADPRESS=(); FROM=(); SAVEOPT=(); LOADOPT=()
@@ -38,7 +39,7 @@ ROM=$(cd "$(dirname "$ROM")" && pwd)/$(basename "$ROM")
 [ -n "$NAME" ] || NAME=$(basename "$ROM" | sed 's/\.[^.]*$//')_$F
 D=$PWD/build/state_test/$NAME
 rm -rf "$D"; mkdir -p "$D/save" "$D/load"
-SIM=$PWD/build/sim/obj/Vsystem
+SIM=$PWD/build/sim/obj${SIM_MAIN:+-main}/Vsystem
 cd src/fpga/core/rtl/FX68K                                     # FX68K reads its microcode from here
 echo "1 of 2 runs: saved at frame $F"
 "$SIM" "$ROM" --out "$D/save" --every 0 --frames $((F + 10 + N)) --state-save $F "$D/state" --save-delay $DELAY --sav-out "$D/save.sav" $POCKET ${FROM[@]+"${FROM[@]}"} ${PRESS[@]+"${PRESS[@]}"} ${SAVEOPT[@]+"${SAVEOPT[@]}"} > "$D/save.log" 2>&1

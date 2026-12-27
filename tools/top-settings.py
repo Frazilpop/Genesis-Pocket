@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """sim/top's settings.vh and games.svh, from a core_top.sv and its interact.json.
 
-    python3 -I tools/top-settings.py core_top.sv interact.json DIR
+    python3 -I tools/top-settings.py core_top.sv interact.json DIR [--no-svp]
 
 The bench writes a setting where the Core Settings menu would, so a setting that
-reaches the wrong address fails. Menu Pause isn't in the menu, so its address is
+reaches the wrong address fails. --no-svp leaves the SVP's serials out of games.svh. Menu Pause isn't in the menu, so its address is
 read from the file. games.svh loads every serial in the file's table.
 """
 import json, re, sys
 
 core, interact, out = sys.argv[1:4]
+no_svp = '--no-svp' in sys.argv[4:]
 src = open(core, encoding='latin-1').read()
 # (Quartus takes a comma before a concatenation's end; Verilator doesn't. The copy is the build's.)
 fixed = re.sub(r',([ \t]*(?://[^\n]*)?\n\s*\};)', r' \1', src)
@@ -41,6 +42,8 @@ with open(out + '/settings.vh', 'w') as f:
     f.write(f"`define A_MENU_PAUSE 32'h{m[1]}\n")
 with open(out + '/games.svh', 'w') as f:
     serials = set(re.findall(r'cart_id(?:\[63:8\])?\s*==\s*"(.+?)"', src))
+    if no_svp:
+        serials -= set(re.findall(r'cart_id == "(.+?)"\) svp_quirk', src))
     for s in sorted(serials):
         f.write(f'    game("{s.replace(chr(92), "").ljust(8)}");\n')
     # a save RAM in the header against a serial chip's few bytes, and a hack of a table game's

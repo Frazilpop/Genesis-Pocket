@@ -1,0 +1,12 @@
+# The bitstream for Virtua Racing: ap_core with the SVP, the chip in its cartridge.
+#
+# A revision of the same project, so the source and every other setting are ap_core.qsf's.
+# tools/build.sh compiles both; the loader (src/loader/loader.asm) starts this one for
+# Virtua Racing and the other for every other game.
+
+source ap_core.qsf
+
+set_global_assignment -name VERILOG_MACRO "SVP_CHIP=1"
+
+# the seed this one meets timing on, its own
+set_global_assignment -name SEED 7

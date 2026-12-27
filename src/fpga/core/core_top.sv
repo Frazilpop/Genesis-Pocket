@@ -814,6 +814,10 @@ sdram sdram
 ///////////////////////////////////////////////////////////////////////////////
 // What's particular to a game, by its serial: MiSTer's table, Shane Lynch's lightguns,
 // the serial save chips
+//
+// Virtua Racing's chip, the SVP, is in a bitstream of its own (SVP_CHIP, ap_core_svp.qsf):
+// the loader (src/loader/loader.asm) starts that one by these same two serials. The
+// other, for every other game, has neither the chip nor its quirk.
 ///////////////////////////////////////////////////////////////////////////////
 
 reg [2:0] eeprom_map = 0;
@@ -895,8 +899,10 @@ always @(posedge clk_sys) begin
 			else if(cart_id == "T-89016 ") fifo_quirk   <= 1; // Clue
 			else if(cart_id == "T-574023") pier_quirk   <= 1; // Pier Solar Reprint
 			else if(cart_id == "T-574013") pier_quirk   <= 1; // Pier Solar 1st Edition
+`ifdef SVP_CHIP
 			else if(cart_id == "MK-1229 ") svp_quirk    <= 1; // Virtua Racing EU/US
 			else if(cart_id == "G-7001  ") svp_quirk    <= 1; // Virtua Racing JP
+`endif
 			else if(cart_id == "T-35036 ") fmbusy_quirk <= 1; // Hellfire US
 			else if(cart_id == "T-25073 ") fmbusy_quirk <= 1; // Hellfire JP
 			else if(cart_id == "MK-1137-") fmbusy_quirk <= 1; // Hellfire EU

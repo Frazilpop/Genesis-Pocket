@@ -4,12 +4,16 @@
 #   bash tools/sim.sh [rom] [--frames N] [--every K] [--save F,F] [--press F:buttons[:N]] [--region R] [--fm-log FILE]
 # With no ROM, the test ROM tools/testrom.py makes (build/sim/testrom.bin).
 # The build is kept in build/sim and made again only when a source changes.
+# SIM_MAIN=1: the console of the main bitstream, without Virtua Racing's chip
+# (system.sv's SVP_CHIP not defined), its build beside the other's.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 RTL=src/fpga/core/rtl
 SIM=sim/genesis
 B=build/sim
 OUT=build/sim_genesis
+OBJ=$B/obj CHIP=-DSVP_CHIP
+[ -z "${SIM_MAIN:-}" ] || OBJ=$B/obj-main CHIP=-DNO_SVP_CHIP
 mkdir -p "$B/gen" "$OUT"
 
 # 1 of 4: GHDL, fetched once
@@ -73,9 +77,9 @@ verilator --cc --build -j 0 -O3 --x-assign fast --x-initial fast --noassert \
 echo "Building the simulation (Verilator; a few minutes the first time)"
 verilator --cc --exe --build -j 0 -O3 --x-assign fast --x-initial fast --noassert \
   -Wno-fatal -Wno-lint -Wno-style -Wno-MULTIDRIVEN -Wno-COMBDLY -Wno-LATCH -Wno-UNOPTFLAT -Wno-INITIALDLY -Wno-PROCASSWIRE \
-  --top-module system -Mdir "$B/obj" ${SIM_VFLAGS:-} \
+  --top-module system -Mdir "$OBJ" $CHIP ${SIM_VFLAGS:-} \
   -y $RTL/jt12 -y $RTL/jt12/mixer -y $RTL/jt12/adpcm \
-  -CFLAGS "-O2 -I$PWD/$B -I$PWD/$B/bridge" -LDFLAGS "-lz $PWD/$B/bridge/Vbridge__ALL.a" -MAKEFLAGS OPT_FAST=-O3 \
+  -CFLAGS "-O2 $CHIP -I$PWD/$B -I$PWD/$B/bridge" -LDFLAGS "-lz $PWD/$B/bridge/Vbridge__ALL.a" -MAKEFLAGS OPT_FAST=-O3 \
   "${SRC[@]}" "$PWD/$SIM/main.cpp" > "$B/verilator.log" 2>&1 || { grep -E '%Error' "$B/verilator.log" | head -30; tail -5 "$B/verilator.log"; exit 1; }
 
 # 4 of 4: the run. The 68000's microcode is read from where it runs.
@@ -86,4 +90,4 @@ ROM=$(cd "$(dirname "$ROM")" && pwd)/$(basename "$ROM")
 rm -f "$OUT"/f_*.png "$OUT"/frames.txt "$OUT"/audio.wav "$OUT"/run.json
 OUT_ABS="$PWD/$OUT"
 cd $RTL/FX68K
-"$OLDPWD/$B/obj/Vsystem" "$ROM" --out "$OUT_ABS" "$@"
+"$OLDPWD/$OBJ/Vsystem" "$ROM" --out "$OUT_ABS" "$@"

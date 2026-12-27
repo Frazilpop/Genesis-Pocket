@@ -4,17 +4,21 @@
 #
 #   tools/seeds.sh 1 2 5      the seeds, compiled side by side in Docker (Colima holds three
 #                             quartus_fit at once, counting any other build that is running)
+#   tools/seeds.sh --svp 1 2  Virtua Racing's bitstream's (revision ap_core_svp)
 #
 # Each runs in build/seeds/sN (a copy of src/fpga with ap_core.qsf's SEED changed), its log
 # build/seeds/sN.log; at the end a line a seed: the ALMs, RAM blocks, and the worst setup and
-# hold of clk_sys and clk_ram over all corners. To take one, set SEED in ap_core.qsf and run
+# hold of clk_sys and clk_ram over all corners. To take one, set SEED in ap_core.qsf (or
+# ap_core_svp.qsf) and run
 # tools/build.sh: the same source and seed give the same fit.
 #
 # A build this long belongs detached, as tools/build.sh does (the Air sleeps, background
 # tasks end at two hours): perl -MPOSIX -e 'setsid; exec @ARGV' nohup sh tools/seeds.sh ...
 
 set -eu
-[ $# -gt 0 ] || { sed -n '2,14p' "$0"; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,16p' "$0"; exit 2; }
+rev=ap_core p=s
+if [ "$1" = --svp ]; then rev=ap_core_svp p=svp-s; shift; fi
 repo=$(cd "$(dirname "$0")/.." && pwd)
 out=$repo/build/seeds
 image=raetro/quartus:21.1
@@ -22,27 +26,27 @@ mkdir -p "$out"
 colima status >/dev/null 2>&1 || { colima start; touch "$HOME/.colima/started-for-build"; }
 
 for s in "$@"; do
-    d=$out/s$s
+    d=$out/$p$s
     rm -rf "$d"
     mkdir -p "$d"
     rsync -a --exclude db --exclude incremental_db --exclude output_files "$repo/src/fpga/" "$d/"
-    sed -i '' "s/^set_global_assignment -name SEED .*/set_global_assignment -name SEED $s/" "$d/ap_core.qsf"
-    grep -q "^set_global_assignment -name SEED $s" "$d/ap_core.qsf"
+    sed -i '' "s/^set_global_assignment -name SEED .*/set_global_assignment -name SEED $s/" "$d/$rev.qsf"
+    grep -q "^set_global_assignment -name SEED $s" "$d/$rev.qsf"
     echo "seed $s: building in $d"
-    docker run --rm --platform linux/amd64 -v "$repo":/build -w "/build/build/seeds/s$s" \
-        "$image" quartus_sh --flow compile ap_core > "$out/s$s.log" 2>&1 &
+    docker run --rm --platform linux/amd64 -v "$repo":/build -w "/build/build/seeds/$p$s" \
+        "$image" quartus_sh --flow compile ap_core -c $rev > "$out/$p$s.log" 2>&1 &
 done
 wait
 
 for s in "$@"; do
-    python3 -I - "$out/s$s/output_files" "$s" <<'EOF'
+    python3 -I - "$out/$p$s/output_files" "$s" "$rev" <<'EOF'
 import os, re, sys
-out, seed = sys.argv[1], sys.argv[2]
+out, seed, rev = sys.argv[1:4]
 try:
-    fit = open(os.path.join(out, "ap_core.fit.summary")).read()
-    sta = open(os.path.join(out, "ap_core.sta.summary")).read()
+    fit = open(os.path.join(out, rev + ".fit.summary")).read()
+    sta = open(os.path.join(out, rev + ".sta.summary")).read()
 except OSError:
-    print(f"seed {seed}: no reports (see build/seeds/s{seed}.log)")
+    print(f"seed {seed}: no reports (see build/seeds/)")
     sys.exit(0)
 alms = re.search(r"Logic utilization \(in ALMs\)\s*:\s*(.+)", fit).group(1).strip()
 ram = re.search(r"Total RAM Blocks\s*:\s*(.+)", fit).group(1).strip()

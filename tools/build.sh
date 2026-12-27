@@ -1,9 +1,14 @@
 #!/bin/sh
-# Genesis for Analogue Pocket: build the bitstream.
+# Genesis for Analogue Pocket: build the bitstreams.
 #
-#   tools/build.sh           compile src/fpga/ap_core and package the bitstream
+#   tools/build.sh           compile both and package them
+#   tools/build.sh svp       one of them: svp, or main
 #   tools/build.sh --clean   empty db/ and incremental_db/ first, so Quartus's
 #                            smart recompilation cannot skip a stage
+#
+# Two revisions of one project in src/fpga: ap_core, every game's (bitstream.rbf_r),
+# and ap_core_svp, the same source with Virtua Racing's chip in (svp.rbf_r). The main
+# one is built last, so when it is new in dist the other is too.
 #
 # Runs Quartus Prime Lite 21.1 in Docker (raetro/quartus:21.1, linux/amd64)
 # under Colima, as Kaneko16-Pocket's pocket/build.sh does. The project was
@@ -15,10 +20,10 @@
 # pre-flow script rewrites apf/build_id.mif with the date on every compile; it
 # is ignored, so a build leaves the tree clean.
 #
-# Afterwards the fit and the worst slack per clock are printed. Only when every
-# clock meets timing is the bit-reversed bitstream the Pocket loads written to
-# dist/Cores/frazilpop.Genesis/bitstream.rbf_r; otherwise the script fails,
-# leaves dist alone and keeps the bitstream as build/quartus/bitstream.rbf_r.failed.
+# After each the fit and the worst slack per clock are printed. Only when every
+# clock meets timing in all that was asked for are the bit-reversed bitstreams the
+# Pocket loads written to dist/Cores/frazilpop.Genesis; otherwise the script fails,
+# leaves dist alone and keeps the one that missed as build/quartus/NAME.failed.
 
 set -eu
 
@@ -30,19 +35,25 @@ dist=$repo/dist/Cores/frazilpop.Genesis
 image=raetro/quartus:21.1
 
 clean=0
+builds=""
 for arg in "$@"; do
     case "$arg" in
         --clean) clean=1 ;;
-        -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+        svp|main) builds="$builds $arg" ;;
+        -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
         *) echo "build.sh: unknown argument '$arg'" >&2; exit 2 ;;
     esac
 done
+case "$builds" in "") builds="svp main" ;; *svp*main*|*main*svp*) builds="svp main" ;; esac
 
 case "$repo" in
     "$HOME"/*) ;;
     *) echo "build.sh: the repository must be under \$HOME ($HOME); Colima shares nothing else." >&2
        exit 1 ;;
 esac
+
+# the loader that starts them, as its source says
+bash "$here/loader.sh" --check
 
 # ------------------------------------------------------------ one at a time
 # Two Quartus runs in one project write the same db/ and neither finishes
@@ -60,7 +71,9 @@ if ! mkdir "$lock" 2>/dev/null; then
     rm -rf "$lock"; mkdir "$lock"
 fi
 echo $$ > "$lock/pid"
-trap 'rm -rf "$lock"' EXIT INT TERM
+# (Quartus writes the project file again when it opens another revision: put back after)
+cp -p "$fpga/ap_core.qpf" "$lock/ap_core.qpf"
+trap 'cp -p "$lock/ap_core.qpf" "$fpga/ap_core.qpf" 2>/dev/null; rm -rf "$lock"' EXIT INT TERM
 
 # ---------------------------------------------------- generated -> build/
 mkdir -p "$qb/db" "$qb/incremental_db" "$qb/output_files"
@@ -91,13 +104,17 @@ if ! colima status >/dev/null 2>&1; then
     touch "$HOME/.colima/started-for-build"
 fi
 
-log=$qb/compile.log
-echo "== Quartus 21.1 ($image)"
+build() {  # main or svp
+case "$1" in
+    main) rev=ap_core;     name=bitstream.rbf_r; log=$qb/compile.log ;;
+    svp)  rev=ap_core_svp; name=svp.rbf_r;       log=$qb/compile-svp.log ;;
+esac
+echo "== $1: Quartus 21.1 ($image), revision $rev"
 echo "   log: $log"
 start=$(date +%s)
 if ! docker run --rm --platform linux/amd64 \
         -v "$repo":/build -w /build/src/fpga \
-        "$image" quartus_sh --flow compile ap_core > "$log" 2>&1; then
+        "$image" quartus_sh --flow compile ap_core -c $rev > "$log" 2>&1; then
     echo "== COMPILE FAILED"
     grep -E "^Error|^ *Error \(" "$log" | head -40
     exit 1
@@ -111,9 +128,9 @@ if [ "$crit" != "0" ]; then
 fi
 
 # ------------------------------------------------------------- bitstream
-rbf=$qb/output_files/ap_core.rbf
+rbf=$qb/output_files/$rev.rbf
 [ -f "$rbf" ] || { echo "build.sh: no $rbf" >&2; exit 1; }
-rbf_r=$qb/bitstream.rbf_r.new
+rbf_r=$qb/$name.new
 python3 -I - "$rbf" "$rbf_r" <<'EOF'
 import sys
 # APF wants every byte of the .rbf bit-reversed (Analogue: Packaging a Core).
@@ -126,11 +143,11 @@ EOF
 
 # ------------------------------------------------------------- reports
 status=0
-python3 -I - "$qb/output_files" <<'EOF' || status=$?
+python3 -I - "$qb/output_files" "$rev" <<'EOF' || status=$?
 import os, re, sys
-out = sys.argv[1]
+out, rev = sys.argv[1], sys.argv[2]
 
-fit = open(os.path.join(out, "ap_core.fit.summary")).read()
+fit = open(os.path.join(out, rev + ".fit.summary")).read()
 print("== fit (5CEBA4F23C8)")
 for key in ("Logic utilization (in ALMs)", "Total registers", "Total pins",
             "Total block memory bits", "Total RAM Blocks", "Total DSP Blocks",
@@ -139,7 +156,7 @@ for key in ("Logic utilization (in ALMs)", "Total registers", "Total pins",
     if m:
         print(f"   {key:<28} {m.group(1).strip()}")
 
-sta = open(os.path.join(out, "ap_core.sta.summary")).read()
+sta = open(os.path.join(out, rev + ".sta.summary")).read()
 worst = {}
 for typ, slack in re.findall(r"Type\s*:\s*(.+?)\nSlack\s*:\s*(-?[\d.]+)", sta):
     m = re.match(r"(.+?) Model (Setup|Hold|Recovery|Removal|Minimum Pulse Width) '(.+)'", typ)
@@ -184,12 +201,25 @@ if fail:
 print("== timing met")
 EOF
 
-# ------------------------------------------------------------- dist
 if [ "$status" != 0 ]; then
-    mv "$rbf_r" "$qb/bitstream.rbf_r.failed"
-    echo "== bitstream NOT written to dist" >&2
+    mv "$rbf_r" "$qb/$name.failed"
+    echo "== nothing written to dist" >&2
     exit 1
 fi
+rm -f "$qb/$name.failed"
+}
+
+n=0
+for b in $builds; do
+    n=$((n + 1))
+    echo "== $n of $(echo $builds | wc -w | tr -d ' ')"
+    build "$b"
+done
+
+# ------------------------------------------------------------- dist
 mkdir -p "$dist"
-mv "$rbf_r" "$dist/bitstream.rbf_r"
-echo "== written: $dist/bitstream.rbf_r"
+for b in $builds; do
+    case "$b" in main) name=bitstream.rbf_r ;; svp) name=svp.rbf_r ;; esac
+    mv "$qb/$name.new" "$dist/$name"
+    echo "== written: $dist/$name"
+done

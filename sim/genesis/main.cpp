@@ -664,19 +664,26 @@ int main(int argc, char **argv) {
         if (bl && ((edge && !rd) || (end && rd)) && ((a >= 0xA15000 && a < 0xA15010) || a == 0xC00004 || a == 0xC00006 || (a >= 0x30FE00 && a < 0x30FE10)))
           fprintf(bl, "%ld %c %06x %04x\n", nframe, rd ? 'R' : 'W', a, rd ? r->system__DOT__M68K_MBUS_D : r->system__DOT__M68K_DO);
         if (sl && sl_from < 0 && edge && !rd && a == 0x30FE08 && r->system__DOT__M68K_DO == 5) sl_from = nframe;
+        #ifdef SVP_CHIP
         if (sl && sl_from >= 0 && nframe < sl_from + 3) {
           #define SSP(n) r->system__DOT__svp__DOT__chip__DOT__ssp160x__DOT__##n
           if (SSP(last_cycle)) fprintf(sl, "%04x %04x %08x %04x %04x\n", SSP(ir), SSP(pc), SSP(a), SSP(x), SSP(y));
         }
+        #endif
         old_ds = ds;
       }
     }
 
+    #ifdef SVP_CHIP
     if (trace && cycle % trace == 0) printf("cycle %llu  68000 at %06x PC %06x  ROM %06x req %d  VBUS %06x  SSP %04x ROM2 %05x req %d halt %d mas %d xst %04x\n", (unsigned long long)cycle,
                                             top->DBG_M68K_A, top->rootp->system__DOT__fx_pc, top->ROM_ADDR << 1, top->ROM_REQ, top->DBG_VBUS_A,
                                             top->rootp->system__DOT__svp__DOT__chip__DOT__ssp_pa, top->ROM_ADDR2, top->ROM_REQ2,
                                             top->rootp->system__DOT__svp__DOT__chip__DOT__halt, top->rootp->system__DOT__svp__DOT__chip__DOT__mas,
                                             top->rootp->system__DOT__svp__DOT__chip__DOT__xst);
+    #else
+    if (trace && cycle % trace == 0) printf("cycle %llu  68000 at %06x PC %06x  ROM %06x req %d  VBUS %06x\n", (unsigned long long)cycle,
+                                            top->DBG_M68K_A, top->rootp->system__DOT__fx_pc, top->ROM_ADDR << 1, top->ROM_REQ, top->DBG_VBUS_A);
+    #endif
     top->MCLK = 0;
     top->eval();
 
