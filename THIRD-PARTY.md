@@ -12,8 +12,8 @@ from MiSTer's core with no header of their own (the SVP, `cofi.sv`,
 come under that repository's `LICENSE`, which is version 3 and offers no later
 one.
 
-The source of every release is its tag, complete: the bitstream in the zip
-builds from it with `tools/build.sh`.
+The source of every release is its tag, complete: what is in the zip builds
+from it with `tools/build.sh`.
 
 ## The console: MiSTer's Genesis core
 
@@ -75,12 +75,21 @@ file where it is made:
   `SVP.vhd`, `SSP160x.vhd`, `jt89.v` and its parts, and the jt12 files its scan
   runs through.
 - **`system.sv`** also: the 68000's refresh wait, the serial save chips'
-  mappers and the SVP's ROM.
+  mappers, cartridges of up to 32 MB, the SVP's ROM, the SVP left out of the
+  bitstream for every game but Virtua Racing, and MD+'s registers in every
+  other game's.
 - **`jt12_acc.v`**: a channel muted by its pan is silent at YM2612, with no
   one-bit copy of its releasing note.
 - **`lightgun.sv`**: the gun's d-pad aim reaches the whole picture.
 
 `EEPROM_24CXX.sv`, beside them, was written for this core.
+
+### MD+'s registers – GPL-3.0
+`rtl/md_plus.sv` follows the file of that name in MiSTer's newer
+[MegaDrive_MiSTer](https://github.com/MiSTer-devel/MegaDrive_MiSTer) (at
+`63fc9cc5`, Mar 2026), by John Sheppard, GPL-3.0: the registers a patched game
+uses to ask for its CD music. Its header says what is different here. The
+player behind them was written for this core.
 
 ## The Pocket
 
@@ -101,9 +110,9 @@ Design License), trimmed by Analogue.
 ### analogue-pocket-utils – MIT
 © 2022 Adam Gastineau
 ([agg23/analogue-pocket-utils](https://github.com/agg23/analogue-pocket-utils)).
-`data_loader.sv`, `sound_i2s.sv` and `sync_fifo.sv` are used as they are;
+`data_loader.sv`, `psram.sv` and `sync_fifo.sv` are used as they are.
 `data_unloader.sv` has one change, a wait so that it no longer reads its FIFO
-before the data is in. The
+before the data is in, and `sound_i2s.sv` another, MD+'s music mixed in. The
 notice is in `licences.txt`.
 
 ### RndMnkIII's Analogizer module – MIT, with GPL parts
@@ -123,7 +132,8 @@ GPL does not allow. The notice is in `licences.txt`.
 
 Everything else in `src/` – `core_top.sv`, `save_layout.sv`,
 `state_bridge.sv`, `video_hold.sv`, `pal_clock.sv`, `pocket_analogizer.sv`,
-`EEPROM_24CXX.sv` and the changes above – and everything in `sim/`, `tools/`
+`mdplus_player.sv`, `mdplus_audio.sv`, `EEPROM_24CXX.sv` and the changes
+above – and everything in `sim/`, `tools/`
 and `dist/` but the platform image is GPL-3.0-or-later.
 
 The serial save chips' table – which game has which chip, its size and pages,
@@ -143,7 +153,9 @@ None of these is in the core or the repo; the scripts fetch or call them.
 
 | Tool | Licence | Used for |
 |---|---|---|
-| Intel Quartus Prime Lite 21.1, in Docker (`raetro/quartus:21.1`, Marcus Andrade's image) | Intel's | Building the bitstream (`tools/build.sh`) |
+| Intel Quartus Prime Lite 21.1, in Docker (`raetro/quartus:21.1`, Marcus Andrade's image) | Intel's | Building the bitstreams (`tools/build.sh`) |
+| [bass](https://github.com/ARM9/bass), by Near, in ARM9's fork | ISC | Assembling the loader (`tools/loader.sh`) |
+| [bass-chip32](https://github.com/open-fpga/bass-chip32), © 2022 Peter Lemon, Chip32's instructions for bass | MIT | The same |
 | [Verilator](https://www.veripool.org/verilator/) | LGPL-3.0-only or Artistic-2.0 | Every simulation |
 | [GHDL](https://github.com/ghdl/ghdl) | GPL-2.0-or-later | The VDP, T80 and SVP from VHDL to Verilog for the simulation (`tools/get-ghdl.sh`) |
 | [BlastEm](https://www.retrodev.com/blastem/) 1.0.0, © Michael Pavone | GPL-3.0 | The reference for timing; `sim/genesis/blastem-dump.patch`, a frame dump, is a change to its source under its licence |

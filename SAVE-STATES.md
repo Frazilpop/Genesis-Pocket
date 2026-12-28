@@ -500,6 +500,24 @@ state of frame 300 with this word wiped loads and plays with every picture
 the same, and the sound differs in 25 of 153 frames from the third. States
 whose word is 0 load all the same (two games' Memories, in the simulation).
 
+MD+'s music, at 0x0062: five words the format used to leave zero, and zero
+still for a game without MD+, so its version doesn't change.
+
+| offset | what |
+|---|---|
+| 0x0062 | bit 15 these words are there, 14 the window open (`md_plus.sv`), 13 a track on, 12 paused or on the way there, 11 round and round, 10 the sample is good (the track had begun), 8–0 how loud, of 256 |
+| 0x0064 | the track, the volume |
+| 0x0066 | the fade it was given, 0 |
+| 0x0068, 0x006A | the sample of the `.wav` next heard, from its sound's start |
+
+While a state is made the music is held on one sample, as the chips' sound is,
+so it goes on with the game. A state loaded hushes what plays, and its track
+starts from its sample as any track is started, from the `.cue` on. The Pocket
+is taken to answer no command of the core's while it is busy with a state, so
+the player (`mdplus_player.sv`) asks for nothing until the game goes on, and the
+music comes back a moment after it. A state from before these words leaves the
+music as it was.
+
 The pads, at 0x0280: `gen_io`'s 16 registers (eight words) and each of the
 two pads' TH, 6-button counter `JCNT`, its timeout `JTMR`, the float timer
 `FLTMR`, `THd` and the latched `di` (two words each), through a port on
@@ -635,6 +653,7 @@ field, or what differs between two):
 | 0x0040–0x0057 | the console (The rest of the console) |
 | 0x0058–0x005F | a serial save chip, four words: Acclaim's read map, SCL and SDA; then `EEPROM_24CXX.sv`'s own (the last lines, its state, the bit, read or write, the block; the address; the byte coming in). Its contents are in the save RAM |
 | 0x0060 | the refresh wait: `rfs_pend` (bit 10), `refresh_timer` (bits 9–0) |
+| 0x0062–0x006B | MD+'s music, five words (The rest of the console) |
 | 0x0080–0x00C3 | D0–D7, A0–A6, USP, SSP, 4 bytes each |
 | 0x00C4 | the PC (4); 0x00C8 the SR; 0x00CA the exception latches at the park (11 bits, `rTrace` first), `inl`, `intPend`, `prevNmi`; 0x00CC the latches at the dispatch before; 0x00CE `Tpend` (bit 8), `rVma`, `tState`, `eCntr`; 0x00D0 STOP (bit 0); 0x00D2 the microaddress parked at (to read; not loaded) |
 | 0x0100–0x011B | the Z80's `REG`, 212 bits, from its top (IFF2, IFF1, IM ... A) in 14 words, the first holding 4 |
@@ -783,6 +802,11 @@ with the bridge's reads and writes and the commands as the Pocket gives them.
   the same, their files version 1; the test ROM's file at 0x44000 bytes
   (`SIM_POCKET_LONG=1`) reads back and loads, its frames the same one later,
   the harness starting its log after the read's end.
+- **MD+'s music** (`tools/mdplus-test.sh`). States made as a track goes round,
+  in a fade, paused, before a track has begun and with none, each loaded over
+  other music and what is heard held against the `.wav` from the state's sample:
+  within 1.6 of 65,536. The same with the whole console, a state read over the
+  bridge and loaded into a game started afresh.
 - **A serial save chip**. Wily Wars, saved at frame 158 with the chip in
   `WRITE` at bit 4, address 0x1D, a byte half clocked in: read straight back
   the same, the loaded run the saving run going on (66 frames, picture and

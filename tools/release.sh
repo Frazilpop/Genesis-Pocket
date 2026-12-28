@@ -18,9 +18,8 @@
 
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-# (1.0.1 was one bitstream, cb355827859c; these are set when the next is played)
-BITSTREAM_SHA256=not-yet-played
-SVP_SHA256=not-yet-played
+BITSTREAM_SHA256=3a78fb967c66cb37f5b09a29989f0c180273e19cb27dbcdd79863be2c40ca4ee
+SVP_SHA256=261785d6a32df09fb17a454e47cb784f2133718853cf26b3e0b6bb1b1ee55c86
 BIN="$REPO/build/release/bitstream.rbf_r"
 SVP="$REPO/build/release/svp.rbf_r"
 OUT="$REPO/build/release"

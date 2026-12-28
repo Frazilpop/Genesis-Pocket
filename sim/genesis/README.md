@@ -16,6 +16,8 @@ SIM_ROM_LATENCY=8 bash tools/sim.sh game.md          # the ROM's ack 8 clocks af
 SIM_LPF=3 SIM_HIFI=1 bash tools/sim.sh game.md       # a setting changed: SIM_LPF, SIM_HIFI, SIM_LADDER, SIM_J3BUT, SIM_HIGH_SPRITES
                                                     # (Core Settings' rows), SIM_FM, SIM_PSG, SIM_TURBO (system.sv's own, not
                                                     # in the menu); core_top.sv's settings otherwise
+SIM_MAIN=1 bash tools/sim.sh game.md                 # the console without the SVP, as in the bitstream for every game but Virtua
+                                                    # Racing; with it otherwise (tools/state-test.sh takes SIM_MAIN too)
 bash tools/sim.sh game.md --fm-log $PWD/build/jt12_writes/game.log   # the YM2612's writes, for sim/jt12
 ```
 

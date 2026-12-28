@@ -2,22 +2,35 @@
 
 # SEGA Genesis for the Analogue Pocket
 
-**A SEGA Genesis core with save states.** The MiSTer Genesis core, re-implemented on the Analogue Pocket with the following features:
+**A SEGA Genesis core with save states.** The MiSTer Genesis core, re-implemented on the Analogue Pocket.
+
+<p>
+  <a href="https://www.patreon.com/c/frazilpop">
+    <picture>
+      <source media="(max-width: 480px) and (prefers-color-scheme: dark)" srcset="art/patreon-phone-dark.png">
+      <source media="(max-width: 480px)" srcset="art/patreon-phone.png">
+      <source media="(prefers-color-scheme: dark)" srcset="art/patreon-dark.png">
+      <img src="art/patreon.png" width="521" alt="Please consider supporting future core development on Patreon">
+    </picture>
+  </a>
+</p>
+
+This core includes the following cool features:
 
 - **Memories and Sleep.** Now you no longer need to complete games in a single sitting!
 - **PAL support** with the option to run European games at 50 or 60 Hz
 - **SVP chip** for playing Virtua Racing
+- **MD+ music**: CD-quality soundtracks for patched games
 - **EEPROM save support** for games such as Mega Man: The Wily Wars and Wonder Boy in Monster World
 - **Up to four players** on the Analogue Dock, through 4-Way Play, Team Player or J-Cart.
 - **The Analogizer**, for a CRT or TV and SNAC controllers.
 
 ## Installation
 
-You need an Analogue Pocket on firmware 1.1 or later. No game data comes with
-this core: you'll need your own Genesis / Mega Drive ROMs.
+You need an Analogue Pocket on firmware 1.1 or later. No game data comes with this core: you'll need your own Genesis / Mega Drive ROMs.
 
 1. Download the zip from the latest release on GitHub and copy its `Cores`, `Platforms` and `Assets` folders onto your Pocket's SD card.
-2. Copy your games into `Assets/genesis/common/`. The core takes `.md`, `.bin` and `.gen` files.
+2. Copy your games into `Assets/genesis/common/`. The core works with `.md`, `.bin` and `.gen` files up to 32 MB.
 3. On the Pocket: openFPGA → Genesis, then pick a game.
 
 ## Saves
@@ -29,16 +42,29 @@ Games saves are stored `Saves/genesis/common/<game>.sav`
 - Emulator saves are read, and this core's saves can be copied back and forth. BlastEm's saves and serial EEPROM saves are laid out differently and need converting first.
 - Cartridges with a serial EEPROM save chip store data in the same `.sav`, in the same layout.
 
-Your saves are worth backing up before you use them with a new
-core: copy `Saves/genesis/common` off the card first.
+Your saves are worth backing up before you use them with a new core: copy `Saves/genesis/common` off the card first.
+
+## MD+ music
+
+You'll need a game patched for MD+ and the music files made for the patch. Put everything into one folder in `Assets/genesis/common/`:
+
+```
+Assets/genesis/common/My Game/
+    My Game.md       the patched ROM
+    My Game.cue      the same name as the ROM
+    Track 01.wav     one file for each track, as the .cue names them
+    Track 02.wav
+```
+
+- Tracks are 16-bit stereo `.wav` files, at 44.1 or 48 kHz. Music that comes as a single file for the whole disc needs splitting into one `.wav` for each track first.
+- There is nothing to turn on: start the game and the music plays. Without the `.cue`, a patch that checks for MD+ plays the game's own music.
+- MSU-MD patches are a different format and are not supported.
 
 ## Memories and Sleep
 
-The console is stopped between frames, so a Memory can be made at any point in
-play.
+The console is stopped between frames, so a Memory can be made at any point in play.
 
-A Memory keeps the speed it was made at. So one made at 50 Hz plays on at 50
-Hz when loaded, regardless of Region and PAL 60 Hz, until Reset Core or a new game, which go back to the settings.
+A Memory keeps the speed it was made at. So one made at 50 Hz plays on at 50 Hz when loaded, regardless of Region and PAL 60 Hz, until Reset Core or a new game, which go back to the settings.
 
 [`SAVE-STATES.md`](SAVE-STATES.md) has more on how Memories and Sleep work.
 
@@ -49,12 +75,7 @@ Hz when loaded, regardless of Region and PAL 60 Hz, until Reset Core or a new ga
 - **Auto** reads the region from the cartridge: United States if it names it, then Europe, then Japan. A game made for Europe alone runs as on a European console at 50 Hz; one that also names another region runs at 60 Hz.
 - **United States**, **Europe** or **Japan** for any game, for its language, its title or a lockout screen. Europe runs at 50 Hz.
 
-**PAL 60 Hz** – when turned on, a game that would run at 50 Hz runs at 60
-instead. Most PAL games were made for 50 Hz, so at 60 they run about a
-fifth faster. PAL games that were not made for 50 Hz run slower than
-intended and this is what the setting corrects for. Note that 240p games
-cannot run at 60 Hz and in this situation the core will start the game
-again at 50 Hz.
+**PAL 60 Hz** – when turned on, a game that would run at 50 Hz runs at 60 instead. Most PAL games were made for 50 Hz, so at 60 they run about a fifth faster. PAL games that were not made for 50 Hz run slower than intended and this is what the setting corrects for. Note that 240p games cannot run at 60 Hz and in this situation the core will start the game again at 50 Hz.
 
 ## Controls
 
@@ -88,23 +109,13 @@ again at 50 Hz.
 
 ## Analogizer
 
-The core supports RndMnkIII's [Analogizer](https://github.com/RndMnkIII/Analogizer),
-which plugs into the Pocket's cartridge slot. It sends the console's own
-picture to a CRT or TV, and lets you play with SNAC controllers.
+The core supports RndMnkIII's [Analogizer](https://github.com/RndMnkIII/Analogizer), which plugs into the Pocket's cartridge slot. It sends the console's own picture to a CRT or TV, and lets you play with SNAC controllers.
 
 - **Video**: the console's 15 kHz picture as RGBS, RGsB, YPbPr or Y/C (NTSC or PAL), or 31 kHz for a VGA monitor through the scandoubler, with 0–75 % scanlines (HQ2x shows as the plain scandoubler). Y/C's colour stays right on a game running at 50 Hz.
 - **Controllers**: DB15, NES, SNES and PC Engine pads through a SNAC adapter, for any of the four players. They work as the Pocket's own controls do, the Lightgun's aim and Multitap included.
 - **Setup**: the core reads the shared `analogizer.bin` in `Assets/analogizer/common/`, which Pupdate or AnalogizerConfigurator writes. That file sets the video mode, the controllers and whether the Pocket's own screen stays on. Without it the core works as normal.
 
-Once an Analogizer is set up in `analogizer.bin`, the core drives the cartridge
-slot, as every Analogizer core does, so play with the adapter in the slot rather
-than a game cartridge. Without it set up, the slot's pins are left idle, and a
-cartridge left in the slot is fine.
-
-## Known limits
-
-- Genesis / Mega Drive cartridges only: no Sega CD, 32X or Master System games.
-- `.smd` files are not taken; convert them to `.bin` first.
+Once an Analogizer is set up in `analogizer.bin`, the core drives the cartridge slot, as every Analogizer core does, so play with the adapter in the slot rather than a game cartridge. Without it set up, the slot's pins are left idle, and a cartridge left in the slot is fine.
 
 ## Technical details
 
@@ -115,38 +126,38 @@ cartridge left in the slot is fine.
 
 ## Building it
 
-The bitstream is built with Intel Quartus Prime Lite 21.1, run in Docker (the
-`raetro/quartus:21.1` image, linux/amd64) under Colima, with the repository
-somewhere under your home folder, which is all Colima shares:
+There are two bitstreams, both built from the same source: `svp.rbf_r`, with the SVP chip, for Virtua Racing, and `bitstream.rbf_r`, without it, for every other game. A small loader (`src/loader/loader.asm`) reads the game's serial number and starts the right one.
+
+They are built with Intel Quartus Prime Lite 21.1, run in Docker (the `raetro/quartus:21.1` image, linux/amd64) under Colima, with the repository somewhere under your home folder, which is all Colima shares:
 
 ```sh
 brew install colima docker
-sh tools/build.sh            # about 15 minutes; the fit and each clock's slack at the end
+sh tools/build.sh            # both, about 15 minutes each; the fit and each clock's slack after each
+sh tools/build.sh main       # one of them: main, or svp
 sh tools/build.sh --clean    # a full flow, nothing reused
+bash tools/loader.sh         # the loader, after a change to it
 ```
 
-The bitstream goes to `dist/Cores/frazilpop.Genesis/bitstream.rbf_r` only if
-every clock meets timing; `dist/` is then the SD card's layout (add your games
-to `Assets/genesis/common`).
+The bitstreams go to `dist/Cores/frazilpop.Genesis/` only if every clock meets timing in both; `dist/` is then the SD card's layout (add your games to `Assets/genesis/common`). The loader's assembler, bass, is fetched and built into `build/tools` the first time.
 
-The simulations need Verilator 5 and Python 3 (`brew install verilator`), and
-fetch GHDL themselves into `build/tools` (its macOS release is for Apple
-silicon). Each runs on its own:
+The simulations need Verilator 5 and Python 3 (`brew install verilator`), and fetch GHDL themselves into `build/tools` (its macOS release is for Apple silicon). Each runs on its own:
 
 | command | what it shows |
 | --- | --- |
 | `bash tools/sim.sh [rom]` | the whole console: frames (PNG) and sound (WAV) in `build/sim_genesis`; with no ROM, a test ROM of its own |
 | `bash tools/top-test.sh` | `core_top.sv` against a stand-in Pocket: every setting, pad, a game in, a save and a Memory each way, the region and the clock |
 | `bash tools/state-test.sh [rom] --pocket` | a Memory made and loaded, the loaded run the same as the run that made it, frame for frame |
+| `bash tools/loader-test.sh` | the loader: the right bitstream for each game, and its files loaded in order |
 | `bash tools/save-test.sh FOLDER` | `.sav` files through the core's save path and back |
 | `bash tools/eeprom-test.sh` | the serial save chips, every mapper and chip |
+| `bash tools/mdplus-test.sh` | MD+'s player: every command and kind of file, and what is heard against the `.wav` |
+| `bash tools/bank-test.sh` | a 32 MB cartridge: every bank in every window, and a Memory of it |
 | `bash tools/quirk-test.sh` | the per-game settings through a whole load |
 | `bash tools/pal-test.sh` | the clock's change for PAL |
 | `bash tools/video-test.sh` | the picture against the Pocket's video clock |
 | `bash tools/jt12-scan-test.sh` | the YM2612 saved and restored for Memories |
 
-[`sim/genesis/README.md`](sim/genesis/README.md) has the rest, MAME and
-BlastEm beside the simulation among them.
+[`sim/genesis/README.md`](sim/genesis/README.md) has the rest, MAME and BlastEm beside the simulation among them.
 
 ## Credits and licence
 
@@ -163,9 +174,6 @@ BlastEm beside the simulation among them.
 - **Analogue**: the openFPGA core framework.
 - Pocket core by **Frazilpop**.
 
-[`THIRD-PARTY.md`](THIRD-PARTY.md) has the full credits and lists every part with its licence. The
-core is GPL-3.0 as a whole, version 3 only ([`LICENSE`](LICENSE)), as
-THIRD-PARTY.md explains.
+[`THIRD-PARTY.md`](THIRD-PARTY.md) has the full credits and lists every part with its licence. The core is GPL-3.0 as a whole, version 3 only ([`LICENSE`](LICENSE)), as THIRD-PARTY.md explains.
 
-Sega, Genesis and Mega Drive are trademarks of Sega. This project contains no
-game data.
+Sega, Genesis and Mega Drive are trademarks of Sega. This project contains no game data.
