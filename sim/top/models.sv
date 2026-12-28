@@ -85,7 +85,7 @@ module altddio_out #(
 endmodule
 
 // The SDRAM chip, CAS latency 2: a row opened, a word read or written with its byte
-// masks, on the edge of its own clock. A megabyte or two is all a test ROM wants. A word
+// masks, on the edge of its own clock: the 32 MB sdram.sv has addresses for. A word
 // read stays out a clock later than the data sheet's edges, standing for the pins' delays
 // that have the controller take it half a clock after the chip's second edge.
 module sdram_chip (
@@ -96,13 +96,13 @@ module sdram_chip (
     input  wire [1:0]  dqm,
     input  wire        ras_n, cas_n, we_n
 );
-    reg [15:0] mem [0:(1 << 21) - 1];
+    reg [15:0] mem [0:(1 << 24) - 1];
     reg [12:0] row [0:3];
     reg [15:0] out1 = 0, out2 = 0, out3 = 0;
     reg        oe1 = 0, oe2 = 0, oe3 = 0;
     assign dq = oe3 ? out3 : 16'hzzzz;
-    wire [20:0] where = {a[7:0], row[ba]};   // sdram.sv: the row is the address's low bits
-    initial for (int i = 0; i < (1 << 21); i++) mem[i] = 16'hA5A5;
+    wire [23:0] where = {ba, a[8:0], row[ba]};   // sdram.sv: the row is the address's low bits
+    initial for (int i = 0; i < (1 << 24); i++) mem[i] = 16'hA5A5;
     always @(posedge clk) begin
         oe1 <= 0; oe2 <= oe1; out2 <= out1; oe3 <= oe2; out3 <= out2;
         case ({ras_n, cas_n, we_n})

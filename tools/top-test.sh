@@ -165,6 +165,8 @@ if [ "${1:-}" = "--against" ]; then
   [ "$KIND" = svp ] || extra+=(+no_svp)
   # (nor one from before MD+)
   [ "$KIND" = svp ] || grep -q mdplus_player "$OUT/old/core_top.sv" || extra+=(+no_mdplus)
+  # (nor one whose console takes sizes under 32 MB alone)
+  grep -q 'game_bytes\[25:1\]' "$OUT/old/core_top.sv" || extra+=(+no_big_game)
   # (the checks are this tree's, so a revision that does otherwise on purpose fails them: the hashes say where)
   echo ${extra[@]+"${extra[@]}"} > "$OUT/new/plusargs"   # (tools/top-mutants.py runs as new did)
   run old ${extra[@]+"${extra[@]}"} || true

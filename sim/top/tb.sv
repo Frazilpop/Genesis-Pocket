@@ -12,7 +12,7 @@ module tb;
     typedef struct packed {
         logic reset_n; logic [1:0] lpf; logic fm, psg, loading, pal, pal_says, export_, fifo, sram00;
         logic [2:0] emap, echip; logic noram, pier, svp, fmbusy, schan; logic [1:0] turbo; logic j3;
-        logic [11:0] joy1, joy2, joy3, joy4; logic [2:0] multitap; logic gun, guntype; logic [24:1] romsz;
+        logic [11:0] joy1, joy2, joy3, joy4; logic [2:0] multitap; logic gun, guntype; logic [25:1] romsz;
         logic hifi, ladder, sprites, pause;
     } seen_t;
     seen_t s;
@@ -148,7 +148,7 @@ module tb;
     endtask
 
     // ---- a game ----
-    reg [7:0] rom [0:(1 << 22) - 1];
+    reg [7:0] rom [0:(1 << 25) - 1];
     int       rom_size = 0;
     function automatic [7:0] rom_byte(input int a);
         rom_byte = 8'(a ^ (a >> 8) ^ (a >> 3));

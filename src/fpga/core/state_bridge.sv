@@ -169,7 +169,7 @@ always @* begin
         4'd3:    ld_match = 1'b1;                   // the flags: PAL is taken from them (pal_file)
         4'd4:    ld_match = ld_d == (svp ? 16'h0004 : 16'h0003);   // its size
         4'd5:    ld_match = ld_d == 16'h4000;
-        4'd6:    ld_match = ld_d == {7'd0, rom_size[24:16]};
+        4'd6:    ld_match = ld_d == {6'd0, rom_size[25:16]};
         4'd7:    ld_match = ld_d == {rom_size[15:1], 1'b0};
         default: ld_match = ld_d == cart_hdr[ld_w[2:0]];
     endcase

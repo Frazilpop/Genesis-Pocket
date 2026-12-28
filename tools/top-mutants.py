@@ -42,6 +42,7 @@ MUTANTS = [
     ('no save packed', '.game_loading(cart_download),', ".game_loading(1'b0),"),
     ('load not held by save state', '| ss_hold_reset),', '),'),
     ('state size wrong', "32'h0003_4000", "32'h0003_8000"),
+    ('a 32 MB game of no size', '.ROMSZ(game_bytes[25:1])', '.ROMSZ(game_bytes[24:1])'),
     ('long file not following', 'ss_long_file <= svp_quirk;', ''),
     ('H40 on a narrower slot', "{9'd0, mode[1], mode[0]}", "!mode[0] ? {9'd0, mode} : (mode[1] ? 11'd5 : 11'd4)"),
     ("the gun's d-pad step not 4", "dpad_aim_speed      = 8'd4", "dpad_aim_speed      = 8'd5"),

@@ -127,7 +127,7 @@ module system
 	output reg    MDP_SS_NEW = 0,
 `endif
 
-	input  [24:1] ROMSZ,
+	input  [25:1] ROMSZ,
 	output [24:1] ROM_ADDR,
 	input  [15:0] ROM_DATA,
 	output [15:0] ROM_WDATA,
@@ -989,7 +989,7 @@ reg        MBUS_LDS_N;
 
 reg [15:0] NO_DATA;
 
-reg  [4:0] BANK_REG[0:7];
+reg  [5:0] BANK_REG[0:7];   // (six bits: 64 banks of 512 KB, a 32 MB cartridge)
 reg        BANK_ROM;
 reg        BANK_SRAM;
 
@@ -1185,7 +1185,7 @@ always @(posedge MCLK) begin
 				//NO DEVICE (usually lockup on real HW)
 				mstate <= MBUS_FINISH;
 
-				if (MBUS_A[23:20]<'hA || (msrc == MSRC_Z80 && MBUS_A[23:20]<'hE && ROMSZ[24:20]>='hA)) begin
+				if (MBUS_A[23:20]<'hA || (msrc == MSRC_Z80 && MBUS_A[23:20]<'hE && ROMSZ[25:20]>='hA)) begin
 					//ROM: 000000-9FFFFF (A00000-DFFFFF)
 `ifndef SVP_CHIP
 					if (mdp_hit && msrc == MSRC_M68K) data <= mdp_q;
@@ -1273,7 +1273,7 @@ always @(posedge MCLK) begin
 							if (MBUS_A[3:1]) begin
 								BANK_ROM <= 1;
 								if (~PIER_QUIRK) begin // SSF2
-									BANK_REG[MBUS_A[3:1]] <= MBUS_DO[4:0];
+									BANK_REG[MBUS_A[3:1]] <= MBUS_DO[5:0];
 								end
 								else if (MBUS_A[3:1] == 4) begin // Pier EEPROM
 									{ep_cs, ep_hold , ep_sck, ep_si} <= MBUS_DO[3:0];
@@ -1495,8 +1495,8 @@ always @(posedge MCLK) begin
 
 		// save states: the mapper written by a load, the open bus at its end
 		if (ss_cw && ss_wa[16:2] == 15'h0008) begin
-			BANK_REG[{ss_wa[1:0], 1'b0}] <= ss_wd[12:8];
-			BANK_REG[{ss_wa[1:0], 1'b1}] <= ss_wd[4:0];
+			BANK_REG[{ss_wa[1:0], 1'b0}] <= ss_wd[13:8];
+			BANK_REG[{ss_wa[1:0], 1'b1}] <= ss_wd[5:0];
 		end
 		if (ss_cw && ss_wa == 17'h00024) {BANK_ROM, BANK_SRAM} <= ss_wd[3:2];
 		if (ss_cw && ss_wa == 17'h0002C) {i2c_read_map, i2c_scl, i2c_sda} <= ss_wd[2:0];
@@ -2059,7 +2059,7 @@ always @(posedge MCLK) begin
 				3: SS_DO <= ss_flags;
 				4: SS_DO <= SVP_QUIRK ? 16'h0004 : 16'h0003;   // its size, 0x44000 or 0x34000
 				5: SS_DO <= 16'h4000;
-				6: SS_DO <= {7'd0, ROMSZ[24:16]};       // the ROM's size in bytes (the serial and checksum are core_top.sv's)
+				6: SS_DO <= {6'd0, ROMSZ[25:16]};       // the ROM's size in bytes (the serial and checksum are core_top.sv's)
 				7: SS_DO <= {ROMSZ[15:1], 1'b0};
 				16: SS_DO <= 16'h0006;                  // the core's version, 0.6.0
 				18: SS_DO <= ss_frames[31:16];          // the frame since power-on
@@ -2067,7 +2067,7 @@ always @(posedge MCLK) begin
 				default: ;
 			endcase
 			if (in_con) case (o_con[4:0])
-				0,1,2,3: SS_DO <= {3'd0, BANK_REG[{o_con[1:0], 1'b0}], 3'd0, BANK_REG[{o_con[1:0], 1'b1}]};
+				0,1,2,3: SS_DO <= {2'd0, BANK_REG[{o_con[1:0], 1'b0}], 2'd0, BANK_REG[{o_con[1:0], 1'b1}]};
 				4: SS_DO <= {12'd0, BANK_ROM, BANK_SRAM, Z80_BUSRQ_N, Z80_RESET_N};
 				5: SS_DO <= {7'd0, BAR};
 				6: SS_DO <= {10'd0, M68K_IPL_N, old_as, scnt};

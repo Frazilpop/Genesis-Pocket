@@ -322,6 +322,21 @@ task automatic test_state(input int size);
     tick(4000);
 endtask
 
+// the largest cartridge: its size whole at the console, and in a state's header and its check
+task automatic test_big_game();
+    make_rom("T-TEST00", "U", 'h1000);
+    rom_size = 1 << 25;
+    for (int i = 'h1000; i < rom_size; i++) rom[i] = 0;
+    for (int i = 1; i <= 4; i++) rom[rom_size - i] = 8'(i);
+    sparse = 1;
+    start_game();
+    test_state(32'h00034000);
+    ok(state_file[3] == 32'h02000000, $sformatf("a 32 MB game's size in its state: %h", state_file[3]));
+    sparse = 0;
+    make_rom("T-TEST00", "U", 'h1000);
+    start_game();
+endtask
+
 // the Pocket's menu is open as a Memory is made or chosen: the pause is lifted for it, and
 // a load started with the core in the Pocket's reset, as a wake from Sleep can, runs regardless
 task automatic test_state_with_menu(input int size);
@@ -607,6 +622,11 @@ task automatic run();
     if (!$test$plusargs("no_emu_save")) begin
         test_save_emulator();
         $display("Emulator's save done, %0d ps", $time);
+    end
+    // 32 MB, whose size takes a bit more, which a revision before 1.1.0 loses (+no_big_game)
+    if (!$test$plusargs("no_big_game")) begin
+        test_big_game();
+        $display("32 MB game done, %0d ps", $time);
     end
     // last, as a revision with no Analogizer has none of it (top-test.sh --against: +no_anz)
     `ifdef ANZ

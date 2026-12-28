@@ -1225,7 +1225,7 @@ system system
 	.MDP_SS_NEW(mdp_ss_new),
 `endif
 
-	.ROMSZ(game_bytes[24:1]),
+	.ROMSZ(game_bytes[25:1]),   // (32 MB, the largest the SDRAM takes, needs the 25th bit)
 	.ROM_ADDR(rom_addr),
 	.ROM_DATA(rom_data),
 	.ROM_WDATA(rom_wdata),

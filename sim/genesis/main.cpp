@@ -271,7 +271,7 @@ int main(int argc, char **argv) {
   top->BGA_EN = 1; top->BGB_EN = 1; top->SPR_EN = 1;
   top->PAUSE_EN = 0;
   top->BORDER = 0; top->CRAM_DOTS = 0;
-  top->ROMSZ = bytes.size() / 2;
+  top->ROMSZ = (bytes.size() / 2) & 0x1FFFFFF;   // the port's 25 bits: Verilator doesn't cut a value to its port, so one too wide would pass here and not in the core
 #ifndef SVP_CHIP
   top->MDP_ABSENT = 1;   // no files here to play MD+'s music from: a plain cartridge
   top->MDP_STILLED = 1; top->MDP_SS_Q = 0;

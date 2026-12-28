@@ -93,6 +93,7 @@ task automatic run();
     $fclose(fd);
     $display("%s: %0d bytes", path, rom_size);
     frames_fd = $fopen({out_dir, "/frames.txt"}, "w");
+    sparse = rom_size > (1 << 22);   // (a big one: its zeros left out, or its load takes hours)
     boot();
     $display("Booted");
     if (composite != 0) bwr(`A_COMPOSITE, composite, 20);
@@ -104,7 +105,7 @@ task automatic run();
     $display("The game is in, frame %0d of the picture", frame_no);
     if ($value$plusargs("anz=%s", anz_list)) anz_run();
     `ifdef MDPLUS
-    if (sparse) begin
+    if ($test$plusargs("card=")) begin
         automatic bit memory = $test$plusargs("memory");
         mdplus_run({out_dir, "/music.txt"}, memory);
         if (memory) begin

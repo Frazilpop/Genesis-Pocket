@@ -41,7 +41,7 @@ module system (
     output reg [15:0] MDP_SS_D = 0,
     output reg    MDP_SS_NEW = 0,
 `endif
-    input  [24:1] ROMSZ,
+    input  [25:1] ROMSZ,
     output reg [24:1] ROM_ADDR = 0,
     input  [15:0] ROM_DATA,
     output reg [15:0] ROM_WDATA = 0,
@@ -185,7 +185,7 @@ module system (
                 18'd3:   SS_DO <= {15'd0, PAL};
                 18'd4:   SS_DO <= SVP_QUIRK ? 16'h0004 : 16'h0003;
                 18'd5:   SS_DO <= 16'h4000;
-                18'd6:   SS_DO <= {7'd0, ROMSZ[24:16]};
+                18'd6:   SS_DO <= {6'd0, ROMSZ[25:16]};
                 18'd7:   SS_DO <= {ROMSZ[15:1], 1'b0};
                 default: SS_DO <= SS_ADDR[15:0] ^ {SS_ADDR[7:0], SS_ADDR[15:8]};
             endcase
