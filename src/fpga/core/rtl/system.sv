@@ -109,6 +109,16 @@ module system
 	output  [7:0] SERJOYSTICK_OUT,
 	input   [1:0] SER_OPT,
 
+`ifndef SVP_CHIP
+	// MD+ (md_plus.sv), its player on the other side of core_top.sv
+	input         MDP_ROM,       // a game patched for it
+	input         MDP_ABSENT,    // it has no .cue
+	input         MDP_PLAYING,
+	output        MDP_ASKED,
+	output [15:0] MDP_CMD,
+	output        MDP_CMD_NEW,
+`endif
+
 	input  [24:1] ROMSZ,
 	output [24:1] ROM_ADDR,
 	input  [15:0] ROM_DATA,
@@ -1014,6 +1024,30 @@ wire i2c_hit     = EEPROM_MAP != 0 && (MBUS_RNW ? i2c_rd_hit : i2c_wr_hit);
 wire i2c_d7      = EEPROM_MAP == 2 || EEPROM_MAP == 5;
 wire [15:0] i2c_q = EEPROM_MAP == 3 ? {14'd0, i2c_o, 1'b0} : i2c_d7 ? {8'd0, i2c_o, 7'd0} : {15'd0, i2c_o};
 
+`ifndef SVP_CHIP
+// MD+: its window over the ROM at 3F7F6 (md_plus.sv), for the 68000 alone
+wire        mdp_hit;
+wire [15:0] mdp_q;
+
+md_plus md_plus
+(
+	.clk(MCLK),
+	.reset(sreset),
+	.sel(mstate == MBUS_SELECT && msrc == MSRC_M68K && MBUS_A[23:20] < 'hA),
+	.rnw(MBUS_RNW),
+	.a(MBUS_A[23:1]),
+	.d(MBUS_DO),
+	.absent(MDP_ABSENT),
+	.playing(MDP_PLAYING),
+	.hit(mdp_hit),
+	.q(mdp_q),
+	.asked(MDP_ASKED),
+	.loading(LOADING),
+	.cmd(MDP_CMD),
+	.cmd_new(MDP_CMD_NEW)
+);
+`endif
+
 // The 68000's refresh wait: a console holds it about 2 of its clocks in every 128 for the
 // memory's refresh. Every 896 MCLK the next access has its DTACK two of the 68000's samples
 // late, as BlastEm has it, wherever the access is. (A console's work RAM has a timer of its
@@ -1142,12 +1176,22 @@ always @(posedge MCLK) begin
 
 				if (MBUS_A[23:20]<'hA || (msrc == MSRC_Z80 && MBUS_A[23:20]<'hE && ROMSZ[24:20]>='hA)) begin
 					//ROM: 000000-9FFFFF (A00000-DFFFFF)
+`ifndef SVP_CHIP
+					if (mdp_hit && msrc == MSRC_M68K) data <= mdp_q;
+					else
+`endif
 					if (i2c_hit) begin
 						// (its reads answered here, its writes done back in MBUS_IDLE)
 						I2C_SEL <= ~MBUS_RNW;
 						data <= i2c_q;
 					end
-					else if (BANK_SRAM && MBUS_A[23:21] == 1) begin
+					else if (BANK_SRAM && MBUS_A[23:21] == 1
+`ifndef SVP_CHIP
+					         // (an MD+ patch keeps its code at 300000, and a game that
+					         // banks its save RAM in still calls it)
+					         && !(MDP_ROM && MBUS_A[20])
+`endif
+					         ) begin
 						// 200000-3FFFFF SRAM overrides ROM when bank is selected
 						SRAM_SEL <= 1;
 						mstate <= MBUS_SRAM_READ;

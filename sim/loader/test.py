@@ -51,8 +51,7 @@ def whole(files, bitstream, what):
 
 # which bitstream: the serials core_top.sv has only in the one with the SVP
 src = open('src/fpga/core/core_top.sv').read()
-part = src[src.index('`ifdef SVP_CHIP'):]
-svp = re.findall(r'cart_id == "(.{8})"', part[:part.index('`endif')])
+svp = re.findall(r'cart_id == "(.{8})"\) svp_quirk', src)
 others = sorted(set(re.findall(r'cart_id(?:\[63:8\])?\s*==\s*"(.+?)"', src)) - set(svp))
 ok(sorted(svp) == ['G-7001  ', 'MK-1229 '], f'core_top.sv\'s SVP serials: {svp}')
 for s in svp:

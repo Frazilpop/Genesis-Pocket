@@ -4,6 +4,8 @@
 //   [+rows=N] the region's rows as the game starts: Region's value, and 4 for PAL 60 Hz
 //   [+composite=N] Composite Blend's value, written after boot as the menu would
 //   [+loader=SCRIPT] started as the loader does it (sim/loader/chip32.py's script for this ROM)
+//   [+card=DIR] MD+ (mdplus.svh): tools/mdplusrom.py's ROM and the files sim/mdplus/mdplus.py
+//   made in DIR, its music written to music.txt; it stops when the ROM is done
 //   [+anz=V,V,...] the Analogizer on, each video code in turn (pocket_analogizer.sv): its
 //   word written at frame +anz_at=F (20) and every 3 frames after, the cartridge pins at
 //   every clk_sys edge of the next two frames in anz_vNN.raw (anz.svh), the Pocket's
@@ -93,10 +95,16 @@ task automatic run();
     boot();
     $display("Booted");
     if (composite != 0) bwr(`A_COMPOSITE, composite, 20);
+    `ifdef MDPLUS
+    if ($value$plusargs("card=%s", card)) begin sparse = 1; game_name = "Folder/My Game (v1.2) [MD+].md"; end
+    `endif
     if ($value$plusargs("loader=%s", path)) start_by_loader(path);
     else start_game();
     $display("The game is in, frame %0d of the picture", frame_no);
     if ($value$plusargs("anz=%s", anz_list)) anz_run();
+    `ifdef MDPLUS
+    if (sparse) begin mdplus_run({out_dir, "/music.txt"}); return; end
+    `endif
     while (frame_no < frames_wanted) begin
         automatic int starts = pll_starts;
         tick(100000);

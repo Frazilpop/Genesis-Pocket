@@ -3,13 +3,14 @@ Genesis for Analogue Pocket – licences
 The core is free software under the GNU General Public License, version 3
 (GPL-3.0-only), as a whole: most of it is GPL-3.0-or-later, and the files of
 MiSTer's Genesis core with no header of their own are under that core's
-GPL-3.0. The source of the bitstream in this folder, and the licence's full
+GPL-3.0. The source of the bitstreams in this folder, and the licence's full
 text, are at https://github.com/Frazilpop/Genesis-Pocket (THIRD-PARTY.md lists
 each part). It is MiSTer's Genesis core (MiSTer-devel/Genesis_MiSTer, GPL-3.0)
 on the Pocket: fpgagen's VDP, Jorge Cwik's FX68K, Daniel Wallner's T80, Jose
-Tejada's jt12 and jt89 and the SVP by Sergey Dvodnenko and Sorgelig.
+Tejada's jt12 and jt89, the SVP by Sergey Dvodnenko and Sorgelig, and MD+'s
+registers after John Sheppard's in MiSTer-devel/MegaDrive_MiSTer (GPL-3.0).
 
-The bitstream carries the parts below, whose licences ask for their notices
+The bitstreams carry the parts below, whose licences ask for their notices
 to go with it. The Analogizer module's Y/C encoder (yc_out, Mike Simone,
 GPL-2.0-or-later), scandoubler (Till Harbaum, GPL-3.0-or-later) and VGA
 output (after MiSTer's vga_out, Sorgelig, GPL) are under the GPL as well. The
@@ -118,7 +119,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-analogue-pocket-utils – the data loader and unloader, I2S audio and sync FIFO
+analogue-pocket-utils – the data loader and unloader, the PSRAM, I2S audio
+and sync FIFO
 ------------------------------------------------------------------------------
 
 MIT License

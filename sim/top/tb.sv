@@ -51,6 +51,9 @@ module tb;
     wire [7:0] tb2, tb1, tb3; wire [7:4] tb0; wire tp30, tp31, tsi, tso, tsck, tsd, sda;
     wire tb2d, tb3d, tb1d, tb0d, tp30d, tp31d, tp30r;
     wire [15:0] c0dq, c1dq, sdq;
+    wire [21:16] c0a;
+    wire        c0adv_n, c0ce0_n, c0oe_n, c0we_n, c0ub_n, c0lb_n;
+    psram_chip cram0 (.a(c0a), .dq(c0dq), .adv_n(c0adv_n), .ce0_n(c0ce0_n), .oe_n(c0oe_n), .we_n(c0we_n), .ub_n(c0ub_n), .lb_n(c0lb_n));
 
     core_top ic (
         .clk_74a(clk_74a), .clk_74b(clk_74a),
@@ -61,8 +64,8 @@ module tb;
         .port_ir_rx(1'b0), .port_ir_tx(), .port_ir_rx_disable(),
         .port_tran_si(tsi), .port_tran_si_dir(), .port_tran_so(tso), .port_tran_so_dir(),
         .port_tran_sck(tsck), .port_tran_sck_dir(), .port_tran_sd(tsd), .port_tran_sd_dir(),
-        .cram0_a(), .cram0_dq(c0dq), .cram0_wait(1'b0), .cram0_clk(), .cram0_adv_n(), .cram0_cre(), .cram0_ce0_n(),
-        .cram0_ce1_n(), .cram0_oe_n(), .cram0_we_n(), .cram0_ub_n(), .cram0_lb_n(),
+        .cram0_a(c0a), .cram0_dq(c0dq), .cram0_wait(1'b0), .cram0_clk(), .cram0_adv_n(c0adv_n), .cram0_cre(), .cram0_ce0_n(c0ce0_n),
+        .cram0_ce1_n(), .cram0_oe_n(c0oe_n), .cram0_we_n(c0we_n), .cram0_ub_n(c0ub_n), .cram0_lb_n(c0lb_n),
         .cram1_a(), .cram1_dq(c1dq), .cram1_wait(1'b0), .cram1_clk(), .cram1_adv_n(), .cram1_cre(), .cram1_ce0_n(),
         .cram1_ce1_n(), .cram1_oe_n(), .cram1_we_n(), .cram1_ub_n(), .cram1_lb_n(),
         .dram_a(dram_a), .dram_ba(dram_ba), .dram_dq(dram_dq), .dram_dqm(dram_dqm), .dram_clk(dram_clk), .dram_cke(dram_cke),
@@ -145,7 +148,7 @@ module tb;
     endtask
 
     // ---- a game ----
-    reg [7:0] rom [0:(1 << 21) - 1];
+    reg [7:0] rom [0:(1 << 22) - 1];
     int       rom_size = 0;
     function automatic [7:0] rom_byte(input int a);
         rom_byte = 8'(a ^ (a >> 8) ^ (a >> 3));
@@ -182,9 +185,16 @@ module tb;
         rom_next = (int'(a) + 1) * 2 >= rom_size ? 24'd0 : a + 1'd1;
     endfunction
 
+    bit sparse = 0;
     task automatic write_rom();
-        for (int i = 0; i < rom_size; i += 4)
+        for (int i = 0; i < rom_size; i += 4) begin
+            if (sparse && i[11:0] == 0) begin       // (a big one of zeros: only where there is something)
+                automatic bit any = 0;
+                for (int k = i; k < i + 4096 && k < rom_size; k++) any |= rom[k] != 0;
+                if (!any && i + 4096 < rom_size) begin i += 4092; continue; end
+            end
             bwr(32'h10000000 + i, {rom[i], rom[i + 1], rom[i + 2], rom[i + 3]}, 41);
+        end
     endtask
 
     task automatic write_save(input int sav_size);
@@ -318,6 +328,9 @@ task automatic boot();
     ok(host_48 == 32'h00044000, "the most a load can be");
 endtask
 
+    `ifdef MDPLUS
+    `include "mdplus.svh"
+    `endif
     `ifdef CONSOLE
     `include "console_run.svh"
     `else

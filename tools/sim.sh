@@ -65,7 +65,7 @@ python3 -I $SIM/quirks.py src/fpga/core/core_top.sv > "$B/quirks.inc"
 sed 's/^typedef struct {/typedef struct packed {/' $RTL/FX68K/fx68k.sv > "$B/fx68k.sv.new"
 cmp -s "$B/fx68k.sv.new" "$B/fx68k.sv" && rm "$B/fx68k.sv.new" || mv "$B/fx68k.sv.new" "$B/fx68k.sv"
 SRC=($RTL/system.sv $RTL/gen_io.sv $RTL/multitap.sv $RTL/teamplayer.sv $RTL/lightgun.sv $RTL/fourway.v
-     $RTL/EEPROM_STM95.sv $RTL/EEPROM_24CXX.sv $RTL/cheatcodes.sv $RTL/genesis_lpf.v $RTL/audio_iir_filter.v
+     $RTL/EEPROM_STM95.sv $RTL/EEPROM_24CXX.sv $RTL/md_plus.sv $RTL/cheatcodes.sv $RTL/genesis_lpf.v $RTL/audio_iir_filter.v
      "$B/fx68k.sv" $RTL/FX68K/fx68kAlu.sv $RTL/FX68K/uaddrPla.sv
      $RTL/jt89/jt89.v $RTL/jt89/jt89_mixer.v $RTL/jt89/jt89_noise.v $RTL/jt89/jt89_tone.v $RTL/jt89/jt89_vol.v
      $SIM/bram.sv "$B/gen/vdp.sv" "$B/gen/t80s.sv" "$B/gen/svp.sv" $SIM/public.vlt)

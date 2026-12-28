@@ -109,7 +109,7 @@ def one(args):
     subprocess.run(['python3', '-I', 'tools/top-settings.py', d + '/core_top.sv', 'dist/Cores/frazilpop.Genesis/interact.json', d],
                    cwd=ROOT, check=True, capture_output=True)
     r = subprocess.run(['verilator', *flags, '-Mdir', d + '/obj', '-I' + d, '-Isim/top', '-Isrc/fpga/core', 'sim/top/tb.sv',
-                        'sim/top/models.sv', 'sim/top/system_stub.sv', d + '/core_top.sv'] +
+                        'sim/top/models.sv', 'sim/mdplus/psram_chip.sv', 'sim/top/system_stub.sv', d + '/core_top.sv'] +
                        [f'{CORE}/{f}' for f in files] + ['sim/save/dcfifo.sv', 'sim/genesis/synch_3.v'],
                        cwd=ROOT, capture_output=True, text=True)
     if r.returncode:

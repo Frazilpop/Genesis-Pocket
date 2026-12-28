@@ -596,6 +596,13 @@ task automatic run();
     test_state_timing();
     set(`A_REGION, 0); set(`A_PAL_60, 0);
     $display("State timing done, %0d ps", $time);
+    // (what a revision with no MD+ hasn't)
+    `ifdef MDPLUS
+    if (!$test$plusargs("no_mdplus")) begin
+        test_mdplus();
+        $display("MD+ done, %0d ps", $time);
+    end
+    `endif
     // an emulator's short save, which a revision before 1.0.1 takes back to back (+no_emu_save)
     if (!$test$plusargs("no_emu_save")) begin
         test_save_emulator();

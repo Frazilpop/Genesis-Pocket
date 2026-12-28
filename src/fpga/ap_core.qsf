@@ -313,7 +313,10 @@ set_global_assignment -name PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION ON
 set_global_assignment -name PHYSICAL_SYNTHESIS_REGISTER_RETIMING ON
 set_global_assignment -name PHYSICAL_SYNTHESIS_ASYNCHRONOUS_SIGNAL_PIPELINING ON
 set_global_assignment -name FITTER_EFFORT "STANDARD FIT"
-set_global_assignment -name SEED 7
+# What comes from another clock goes through registers and nothing else: Quartus makes a RAM
+# of three in a row, synch_3's, when there are enough of them
+set_instance_assignment -name AUTO_SHIFT_REGISTER_RECOGNITION OFF -to "*|synch_3:*"
+set_global_assignment -name SEED 2
 set_global_assignment -name ROUTER_LCELL_INSERTION_AND_LOGIC_DUPLICATION ON
 
 # Assembler Assignments
@@ -767,6 +770,10 @@ set_global_assignment -name QIP_FILE analogizer/analogizer.qip
 set_global_assignment -name QIP_FILE core/pll_cfg/pll_cfg.qip
 set_global_assignment -name SYSTEMVERILOG_FILE core/sync_fifo.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/sound_i2s.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/psram.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/mdplus_audio.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/mdplus_player.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/rtl/md_plus.sv
 set_global_assignment -name QIP_FILE core/rtl/T80/T80.qip
 set_global_assignment -name QIP_FILE core/rtl/SVP/SVP.qip
 set_global_assignment -name QIP_FILE core/rtl/jt89/jt89.qip

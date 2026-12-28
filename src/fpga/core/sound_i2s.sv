@@ -34,6 +34,14 @@ module sound_i2s #(
     input wire [CHANNEL_WIDTH - 1:0] audio_l,
     input wire [CHANNEL_WIDTH - 1:0] audio_r,
 
+`ifndef SVP_CHIP
+    // MD+: a CD's music, already 48,000 samples a second on clk_74a, added to the console's
+    // as each sample goes out, and held at full scale. `tick` is a clock after it is taken.
+    input wire signed [15:0] music_l,
+    input wire signed [15:0] music_r,
+    output reg tick,
+`endif
+
     output reg audio_mclk,
     output reg audio_lrck,
     output reg audio_dac
@@ -128,10 +136,23 @@ module sound_i2s #(
 
   wire [31:0] audgen_sampdata_s;
 
+`ifndef SVP_CHIP
+  function automatic [15:0] mixed(input signed [15:0] a, input signed [15:0] b);
+    reg signed [16:0] sum;
+    begin
+      sum   = a + b;
+      mixed = sum[16] == sum[15] ? sum[15:0] : {sum[16], {15{~sum[16]}}};
+    end
+  endfunction
+`endif
+
   reg [31:0] audgen_sampshift;
   reg [4:0] audio_lrck_cnt;
   reg prev_audgen_sclk;
   always @(posedge clk_74a) begin
+`ifndef SVP_CHIP
+    tick <= 0;
+`endif
     if (prev_audgen_sclk && ~audgen_sclk) begin
       // output the next bit
       audio_dac <= audgen_sampshift[31];
@@ -144,7 +165,14 @@ module sound_i2s #(
 
         // Reload sample shifter
         if (~audio_lrck) begin
+`ifndef SVP_CHIP
+          audgen_sampshift <= {
+            mixed(audgen_sampdata_s[31:16], music_r), mixed(audgen_sampdata_s[15:0], music_l)
+          };
+          tick <= 1;
+`else
           audgen_sampshift <= audgen_sampdata_s;
+`endif
         end
       end else if (audio_lrck_cnt < 16) begin
         // only shift for 16 clocks per channel

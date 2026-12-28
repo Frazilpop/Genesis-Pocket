@@ -8,5 +8,8 @@ source ap_core.qsf
 
 set_global_assignment -name VERILOG_MACRO "SVP_CHIP=1"
 
+# (as it was built before ap_core.qsf said otherwise, so its fit is still the same one)
+set_instance_assignment -name AUTO_SHIFT_REGISTER_RECOGNITION AUTO -to "*|synch_3:*"
+
 # the seed this one meets timing on, its own
 set_global_assignment -name SEED 7

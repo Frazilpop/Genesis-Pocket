@@ -28,6 +28,13 @@ module system (
     input  [11:0] JOY_1, JOY_2, JOY_3, JOY_4,
     input   [2:0] MULTITAP,
     input         GUN_OPT, GUN_TYPE, GUN_SENSOR, GUN_A, GUN_B, GUN_C, GUN_START,
+`ifndef SVP_CHIP
+    // MD+: the bench writes the commands (sim/top/mdplus.svh)
+    input         MDP_ROM, MDP_ABSENT, MDP_PLAYING,
+    output reg    MDP_ASKED = 0,
+    output reg [15:0] MDP_CMD = 0,
+    output reg    MDP_CMD_NEW = 0,
+`endif
     input  [24:1] ROMSZ,
     output reg [24:1] ROM_ADDR = 0,
     input  [15:0] ROM_DATA,

@@ -248,6 +248,7 @@ assign port_tran_sd = 1'bz;
 assign port_tran_sd_dir = 1'b0;     // SD is input and not used
 
 // tie off the rest of the pins we are not using
+`ifdef SVP_CHIP
 assign cram0_a = 'h0;
 assign cram0_dq = {16{1'bZ}};
 assign cram0_clk = 0;
@@ -259,6 +260,7 @@ assign cram0_oe_n = 1;
 assign cram0_we_n = 1;
 assign cram0_ub_n = 1;
 assign cram0_lb_n = 1;
+`endif
 
 assign cram1_a = 'h0;
 assign cram1_dq = {16{1'bZ}};
@@ -290,6 +292,7 @@ assign vpll_feed = 1'bZ;
 //
 //   0x0xxxxxxx   the settings below, written by Core Settings (interact.json)
 //   0x1xxxxxxx   the game, data slot 0
+//   0x2xxxxxxx   MD+'s files, asked for by the core (mdplus_player.sv)
 //   0x4xxxxxxx   save states
 //   0x6xxxxxxx   the game's own save, data slot 10
 //   0xF8xxxxxx   the host's commands and the data table
@@ -316,6 +319,9 @@ always @(*) begin
     default: begin
         bridge_rd_data <= 0;
     end
+`ifndef SVP_CHIP
+    32'h2xxxxxxx: bridge_rd_data <= mdp_read_data;
+`endif
     32'h4xxxxxxx: bridge_rd_data <= state_read_data;
     32'h6xxxxxxx: bridge_rd_data <= save_read_data;
     32'hF8xxxxxx: begin
@@ -382,6 +388,15 @@ end
     wire    [31:0]  datatable_data;
     wire    [31:0]  datatable_q;
 
+`ifndef SVP_CHIP
+// MD+: the player's side of the bridge, further down
+    wire            target_req, target_done, slot_update;
+    wire    [15:0]  target_cmd, target_id, slot_update_id;
+    wire    [31:0]  target_p1, target_p2, target_p3, slot_update_size;
+    wire    [2:0]   target_err;
+    wire    [31:0]  mdp_read_data;
+`endif
+
 core_bridge_cmd icb (
 
     .clk                ( clk_74a ),
@@ -429,6 +444,20 @@ core_bridge_cmd icb (
     .savestate_load_err     ( savestate_load_err ),
 
     .osnotify_inmenu        ( osnotify_inmenu ),
+
+`ifndef SVP_CHIP
+    .target_req             ( target_req ),
+    .target_cmd             ( target_cmd ),
+    .target_id              ( target_id ),
+    .target_p1              ( target_p1 ),
+    .target_p2              ( target_p2 ),
+    .target_p3              ( target_p3 ),
+    .target_done            ( target_done ),
+    .target_err             ( target_err ),
+    .slot_update            ( slot_update ),
+    .slot_update_id         ( slot_update_id ),
+    .slot_update_size       ( slot_update_size ),
+`endif
     
     .datatable_addr         ( datatable_addr ),
     .datatable_wren         ( datatable_wren ),
@@ -1050,10 +1079,18 @@ lightgun lightgun
 // The console
 ///////////////////////////////////////////////////////////////////////////////
 
+`ifndef SVP_CHIP
+wire mdp_hold, mdp_hold_s;   // MD+: a patched game waits while its .cue is looked for
+synch_3 mdp_hold_sync (mdp_hold, mdp_hold_s, clk_sys);
+`endif
 wire in_menu, pal_hold_s, reset_core_s;
 synch_3 #(.WIDTH(3)) console_s ({osnotify_inmenu, pal_hold, reset_delay != 0}, {in_menu, pal_hold_s, reset_core_s}, clk_sys);
 
-wire reset = ~reset_n | cart_download | region_set | pal_hold_s | save_packing;
+wire reset = ~reset_n | cart_download | region_set | pal_hold_s | save_packing
+`ifndef SVP_CHIP
+           | mdp_hold_s
+`endif
+           ;
 
 // A game that turns on PAL's 240 lines at 60 Hz. The VDP's line counter never reloads then,
 // as on a real NTSC console, so a frame is 512 lines, 30.85 a second, and the Pocket shows
@@ -1088,6 +1125,11 @@ wire  [1:0] ss_status;
 wire [17:0] ss_addr;
 wire [15:0] ss_do, ss_di;
 wire        ss_pause_lift, ss_hold_reset, ss_load_blank;
+
+`ifndef SVP_CHIP
+wire        mdp_absent, mdp_playing, mdp_asked, mdp_cmd_new;
+wire [15:0] mdp_cmd;
+`endif
 
 wire [15:0] AUDIO_L;
 wire [15:0] AUDIO_R;
@@ -1162,6 +1204,15 @@ system system
 	.BRAM_DO(bram_from_ram),
 	.BRAM_WE(bram_we),
 
+`ifndef SVP_CHIP
+	.MDP_ROM(mdp_rom),
+	.MDP_ABSENT(mdp_absent),
+	.MDP_PLAYING(mdp_playing),
+	.MDP_ASKED(mdp_asked),
+	.MDP_CMD(mdp_cmd),
+	.MDP_CMD_NEW(mdp_cmd_new),
+`endif
+
 	.ROMSZ(game_bytes[24:1]),
 	.ROM_ADDR(rom_addr),
 	.ROM_DATA(rom_data),
@@ -1222,7 +1273,11 @@ state_bridge state_bridge (
     .savestate_load_ok(savestate_load_ok),
     .savestate_load_err(savestate_load_err),
 
+`ifndef SVP_CHIP
+    .reset_n(reset_n && !mdp_hold),
+`else
     .reset_n(reset_n),
+`endif
     .pal(pal),
     .pal_hold(pal_hold),
 
@@ -1251,6 +1306,80 @@ state_bridge state_bridge (
 );
 
 
+`ifndef SVP_CHIP
+///////////////////////////////////////////////////////////////////////////////
+// MD+: a patched game's CD music, from a .cue and .wav files beside its ROM
+// (mdplus_player.sv). Its registers are in the console (rtl/md_plus.sv).
+//
+// A patch writes to the window by its address, so a ROM with that address in it, as a
+// whole long word, is taken for one of these, and its .cue is looked for as it starts.
+///////////////////////////////////////////////////////////////////////////////
+
+reg mdp_rom = 0;
+reg mdp_high = 0;            // the last word was the address's high half
+always @(posedge clk_sys)
+	if(ioctl_wr & cart_download) begin
+		mdp_high <= ioctl_data == 16'h0300;
+		if(mdp_high && ioctl_data == 16'hFAF7) mdp_rom <= 1;   // 0003F7FA, the bytes of a word swapped
+		if(ioctl_addr == 0) mdp_rom <= 0;
+	end
+
+wire signed [15:0] music_l, music_r;
+wire               music_tick;
+
+mdplus_player mdplus_player (
+    .clk_74a(clk_74a),
+    .loading(slots_loading),
+    .ready(dataslot_allcomplete && reset_n),
+
+    .bridge_wr(bridge_wr),
+    .bridge_rd(bridge_rd),
+    .bridge_addr(bridge_addr),
+    .bridge_wr_data(bridge_wr_data),
+    .bridge_rd_data(mdp_read_data),
+
+    .target_req(target_req),
+    .target_cmd(target_cmd),
+    .target_id(target_id),
+    .target_p1(target_p1),
+    .target_p2(target_p2),
+    .target_p3(target_p3),
+    .target_done(target_done),
+    .target_err(target_err),
+    .slot_update(slot_update),
+    .slot_update_id(slot_update_id),
+    .slot_update_size(slot_update_size),
+
+    .clk_sys(clk_sys),
+    .marked(mdp_rom),
+    .asked(mdp_asked),
+    .console_reset((reset || reset_core_s) && !ss_hold_reset),
+    .cmd(mdp_cmd),
+    .cmd_new(mdp_cmd_new),
+    .absent(mdp_absent),
+    .playing(mdp_playing),
+    .hold(mdp_hold),
+
+    .tick(music_tick),
+    .music_l(music_l),
+    .music_r(music_r),
+
+    .cram_a(cram0_a),
+    .cram_dq(cram0_dq),
+    .cram_wait(cram0_wait),
+    .cram_clk(cram0_clk),
+    .cram_adv_n(cram0_adv_n),
+    .cram_cre(cram0_cre),
+    .cram_ce0_n(cram0_ce0_n),
+    .cram_ce1_n(cram0_ce1_n),
+    .cram_oe_n(cram0_oe_n),
+    .cram_we_n(cram0_we_n),
+    .cram_ub_n(cram0_ub_n),
+    .cram_lb_n(cram0_lb_n)
+);
+`endif
+
+
 ///////////////////////////////////////////////////////////////////////////////
 // Sound
 ///////////////////////////////////////////////////////////////////////////////
@@ -1264,6 +1393,12 @@ sound_i2s #(
 
     .audio_l(AUDIO_L),
     .audio_r(AUDIO_R),
+
+`ifndef SVP_CHIP
+    .music_l(music_l),
+    .music_r(music_r),
+    .tick(music_tick),
+`endif
 
     .audio_mclk(audio_mclk),
     .audio_lrck(audio_lrck),

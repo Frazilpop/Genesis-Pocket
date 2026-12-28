@@ -53,6 +53,23 @@ input   wire    [31:0]  savestate_maxloadsize,
 
 output  reg             osnotify_inmenu,
 
+`ifndef SVP_CHIP
+// a target command for mdplus_player.sv: `target_req` for a clock, the rest held until
+// `target_done`, a clock too, with the Pocket's result
+input   wire            target_req,
+input   wire    [15:0]  target_cmd,
+input   wire    [15:0]  target_id,
+input   wire    [31:0]  target_p1,
+input   wire    [31:0]  target_p2,
+input   wire    [31:0]  target_p3,
+output  reg             target_done,
+output  reg     [2:0]   target_err,
+
+output  reg             slot_update,        // Data slot update, for a slot the core opened
+output  reg     [15:0]  slot_update_id,
+output  reg     [31:0]  slot_update_size,
+`endif
+
 output  reg             savestate_start,        // core should detect rising edge on this,
 input   wire            savestate_start_ack,    // and then assert ack for at least 1 cycle
 input   wire            savestate_start_busy,   // assert constantly while in progress after ack
@@ -157,6 +174,18 @@ localparam  [3:0]   TARG_ST_WAITRESULT  = 'd15;
     
     reg             status_setup_done_1;
     reg             status_setup_done_queue;
+
+`ifndef SVP_CHIP
+localparam  [3:0]   TARG_ST_ASK         = 'd7;
+localparam  [3:0]   TARG_ST_ASKED       = 'd8;
+localparam  [3:0]   TARG_ST_AGAIN       = 'd9;
+localparam  [3:0]   TARG_ST_QUIET       = 'd10;
+    // How long the Pocket has had a command. It can miss one, as after a game is loaded
+    // from its menu: one it hasn't taken up in 0.9 s, or finished in 2.7, is asked again
+    // after 14 ms with nothing asked.
+    reg     [27:0]  target_time = 0;
+    reg             target_queue = 0;
+`endif
     
     
 initial begin
@@ -253,6 +282,9 @@ always @(posedge clk) begin
     
     
     // host > target command executer
+`ifndef SVP_CHIP
+    slot_update <= 0;
+`endif
     case(hstate)
     ST_IDLE: begin
     
@@ -323,6 +355,15 @@ always @(posedge clk) begin
                 hstate <= ST_DONE_CODE;
             end
         end
+`ifndef SVP_CHIP
+        16'h008A: begin
+            // Data slot update
+            slot_update <= 1;
+            slot_update_id <= host_20[15:0];
+            slot_update_size <= host_20[31:16] ? 32'hFFFFFFFF : host_24;
+            hstate <= ST_DONE_OK;
+        end
+`endif
         16'h008F: begin
             // Data slot access all complete
             dataslot_allcomplete <= 1;
@@ -403,14 +444,51 @@ always @(posedge clk) begin
     
     
     // target > host command executer
+`ifndef SVP_CHIP
+    target_done <= 0;
+    target_time <= target_time + 1'd1;
+    if(target_req) target_queue <= 1;
+`endif
     case(tstate)
     TARG_ST_IDLE: begin
         if(status_setup_done_queue) begin
             status_setup_done_queue <= 0;
             tstate <= TARG_ST_READYTORUN;
         end
+`ifndef SVP_CHIP
+        else if(target_queue) begin
+            target_queue <= 0;
+            target_20 <= target_id;
+            target_24 <= target_p1;
+            target_28 <= target_p2;
+            target_2C <= target_p3;
+            tstate <= TARG_ST_ASK;
+        end
+        target_time <= 0;
+`endif
     
     end
+`ifndef SVP_CHIP
+    TARG_ST_ASK: begin
+        target_0 <= {16'h636D, target_cmd};
+        target_time <= 0;
+        tstate <= TARG_ST_ASKED;
+    end
+    TARG_ST_ASKED: begin
+        if(target_0[31:16] == 16'h6F6B) begin
+            target_done <= 1;
+            target_err <= target_0[15:3] ? 3'd7 : target_0[2:0];
+            tstate <= TARG_ST_IDLE;
+        end
+        else if(target_time[26] && (target_0[31:16] == 16'h636D || target_time[27])) begin
+            target_0 <= 0;
+            target_time <= 0;
+            tstate <= TARG_ST_AGAIN;
+        end
+    end
+    TARG_ST_AGAIN: if(target_time[20]) tstate <= TARG_ST_ASK;
+    TARG_ST_QUIET: if(target_time[20]) tstate <= TARG_ST_IDLE;
+`endif
     TARG_ST_READYTORUN: begin
         target_0 <= 32'h636D_0140;
         tstate <= TARG_ST_WAITRESULT;
@@ -420,6 +498,14 @@ always @(posedge clk) begin
             // done
             tstate <= TARG_ST_IDLE;
         end
+`ifndef SVP_CHIP
+        // (nor is this one's answer waited for for ever, once there is another to ask)
+        else if(target_queue && target_time[26]) begin
+            target_0 <= 0;
+            target_time <= 0;
+            tstate <= TARG_ST_QUIET;
+        end
+`endif
     
     end
     endcase

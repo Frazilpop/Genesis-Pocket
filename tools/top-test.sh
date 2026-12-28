@@ -8,9 +8,10 @@
 #   bash tools/top-test.sh --loader      the loader's starts alone, over one game left running
 #   bash tools/top-test.sh --against rev this tree's and rev's, the same to the clock or it fails
 #   bash tools/top-test.sh --console [--against rev] [--loader] ROM [--frames N] [--every K] [--press F] [--rows N] [--composite N]
-#        [--anz V,V,... [--anz-at F]]
+#        [--anz V,V,... [--anz-at F]] [--card DIR]
 #        (--loader: started as the loader does it;
 #         --rows: Region's value as the game starts, and 4 for PAL 60 Hz; --composite: Composite Blend's;
+#         --card: MD+'s test, which tools/mdplus-test.sh console runs;
 #         --anz: the Analogizer in each video mode in turn from frame F, then python3 -I sim/top/anz.py)
 #                                        the real console behind it: a game whole, its frames off the video pins,
 #                                        in build/top-sim/console-NAME (bash tools/sim.sh first: its VHDL translation);
@@ -53,13 +54,14 @@ build() {  # name, revision or "", --no-svp to leave the SVP's serials out
   fi
   python3 -I tools/top-settings.py "$d/core_top.sv" "$d/interact.json" "$d" ${3:+"$3"}
   local D=""; grep -q pocket_analogizer "$d/core_top.sv" && D=-DANZ
+  [ "$KIND" = svp ] || ! grep -q mdplus_player "$d/core_top.sv" || D="$D -DMDPLUS"
   local F="-Wno-fatal -Wno-lint -Wno-style -Wno-MULTIDRIVEN -Wno-COMBDLY -Wno-LATCH -Wno-UNOPTFLAT -Wno-INITIALDLY -Wno-PROCASSWIRE -Wno-TIMESCALEMOD -Wno-SYMRSVDWORD"
   echo "Building $name"
   verilator --binary --timing -j 0 -O3 --x-assign 0 --x-initial 0 $F $D ${CHIP[@]+"${CHIP[@]}"} -CFLAGS -O1 --top-module tb -Mdir "$d/obj" \
     -I"$d" -Isim/top -Isrc/fpga/core \
-    sim/top/tb.sv sim/top/models.sv sim/top/system_stub.sv "$d/core_top.sv" \
+    sim/top/tb.sv sim/top/models.sv sim/mdplus/psram_chip.sv sim/top/system_stub.sv "$d/core_top.sv" \
     $CORE/core_bridge_cmd.v $CORE/data_loader.sv $CORE/data_unloader.sv $CORE/sound_i2s.sv $CORE/sync_fifo.sv \
-    $CORE/save_layout.sv $CORE/state_bridge.sv $CORE/video_hold.sv $CORE/pal_clock.sv \
+    $CORE/save_layout.sv $CORE/state_bridge.sv $CORE/video_hold.sv $CORE/pal_clock.sv $CORE/psram.sv $CORE/mdplus_player.sv $CORE/mdplus_audio.sv \
     $CORE/rtl/sdram.sv $CORE/rtl/cofi.sv $CORE/rtl/lightgun.sv "${ANZ[@]}" \
     sim/save/dcfifo.sv sim/genesis/synch_3.v > "$d/verilator.log" 2>&1 \
     || { grep -E '%Error' "$d/verilator.log" | head -30; tail -5 "$d/verilator.log"; exit 1; }
@@ -86,17 +88,18 @@ build_console() {  # name, revision or ""
     cp dist/Cores/frazilpop.Genesis/interact.json "$d/interact.json"
   fi
   python3 -I tools/top-settings.py "$d/core_top.sv" "$d/interact.json" "$d" > /dev/null
+  local D=""; [ "$KIND" = svp ] || ! grep -q mdplus_player "$d/core_top.sv" || D=-DMDPLUS
   echo "Building the console around $name (some minutes)"
-  verilator --binary --timing -j 0 -O3 --x-assign fast --x-initial fast --noassert -DCONSOLE ${CHIP[@]+"${CHIP[@]}"} \
+  verilator --binary --timing -j 0 -O3 --x-assign fast --x-initial fast --noassert -DCONSOLE $D ${CHIP[@]+"${CHIP[@]}"} \
     -Wno-fatal -Wno-lint -Wno-style -Wno-MULTIDRIVEN -Wno-COMBDLY -Wno-LATCH -Wno-UNOPTFLAT -Wno-INITIALDLY -Wno-PROCASSWIRE -Wno-TIMESCALEMOD -Wno-SYMRSVDWORD \
     -CFLAGS -O1 --top-module tb -Mdir "$d/obj" -I"$d" -Isim/top -Isrc/fpga/core \
     -y $RTL/jt12 -y $RTL/jt12/mixer -y $RTL/jt12/adpcm \
-    sim/top/tb.sv sim/top/models.sv "$d/core_top.sv" \
+    sim/top/tb.sv sim/top/models.sv sim/mdplus/psram_chip.sv "$d/core_top.sv" \
     $CORE/core_bridge_cmd.v $CORE/data_loader.sv $CORE/data_unloader.sv $CORE/sound_i2s.sv $CORE/sync_fifo.sv \
-    $CORE/save_layout.sv $CORE/state_bridge.sv $CORE/video_hold.sv $CORE/pal_clock.sv \
+    $CORE/save_layout.sv $CORE/state_bridge.sv $CORE/video_hold.sv $CORE/pal_clock.sv $CORE/psram.sv $CORE/mdplus_player.sv $CORE/mdplus_audio.sv \
     $RTL/sdram.sv $RTL/cofi.sv $RTL/lightgun.sv "${ANZ[@]}" sim/save/dcfifo.sv sim/genesis/synch_3.v \
     "$d/system.sv" $RTL/gen_io.sv $RTL/multitap.sv $RTL/teamplayer.sv $RTL/fourway.v \
-    $RTL/EEPROM_STM95.sv $RTL/EEPROM_24CXX.sv $RTL/cheatcodes.sv $RTL/genesis_lpf.v $RTL/audio_iir_filter.v \
+    $RTL/EEPROM_STM95.sv $RTL/EEPROM_24CXX.sv $RTL/md_plus.sv $RTL/cheatcodes.sv $RTL/genesis_lpf.v $RTL/audio_iir_filter.v \
     $B/fx68k.sv $RTL/FX68K/fx68kAlu.sv $RTL/FX68K/uaddrPla.sv \
     $RTL/jt89/jt89.v $RTL/jt89/jt89_mixer.v $RTL/jt89/jt89_noise.v $RTL/jt89/jt89_tone.v $RTL/jt89/jt89_vol.v \
     sim/genesis/bram.sv $B/gen/vdp.sv $B/gen/t80s.sv $B/gen/svp.sv > "$d/verilator.log" 2>&1 \
@@ -131,6 +134,7 @@ if [ "${1:-}" = "--console" ]; then
       --press)  args+=("+press=$2"); shift 2 ;;
       --rows)   args+=("+rows=$2"); shift 2 ;;
       --composite) args+=("+composite=$2"); shift 2 ;;
+      --card)   args+=("+card=$2"); shift 2 ;;
       --anz)    args+=("+anz=$2"); shift 2 ;;
       --anz-at) args+=("+anz_at=$2"); shift 2 ;;
       *) echo "top-test.sh: unknown $1" >&2; exit 2 ;;
@@ -158,6 +162,8 @@ if [ "${1:-}" = "--against" ]; then
   # (nor one from before an emulator's short save was put in place)
   grep -q save_packing "$OUT/old/core_top.sv" || extra+=(+no_emu_save)
   [ "$KIND" = svp ] || extra+=(+no_svp)
+  # (nor one from before MD+)
+  [ "$KIND" = svp ] || grep -q mdplus_player "$OUT/old/core_top.sv" || extra+=(+no_mdplus)
   # (the checks are this tree's, so a revision that does otherwise on purpose fails them: the hashes say where)
   echo ${extra[@]+"${extra[@]}"} > "$OUT/new/plusargs"   # (tools/top-mutants.py runs as new did)
   run old ${extra[@]+"${extra[@]}"} || true

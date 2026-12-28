@@ -27,6 +27,24 @@
                 "filename": "analogizer.bin",
                 "extensions": ["bin"],
                 "address": "0xF7000000"
+            },
+            {
+                "id": 20,
+                "name": "MD+ cue",
+                "required": false,
+                "parameters": "0x8",
+                "deferload": true,
+                "extensions": ["cue"],
+                "address": "0x21000000"
+            },
+            {
+                "id": 21,
+                "name": "MD+ track",
+                "required": false,
+                "parameters": "0x8",
+                "deferload": true,
+                "extensions": ["wav"],
+                "address": "0x23000000"
             }
         ]
     }
