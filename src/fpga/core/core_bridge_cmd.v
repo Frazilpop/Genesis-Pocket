@@ -62,6 +62,7 @@ input   wire    [15:0]  target_id,
 input   wire    [31:0]  target_p1,
 input   wire    [31:0]  target_p2,
 input   wire    [31:0]  target_p3,
+input   wire            target_wait,        // a save state on its way: the Pocket answers nothing then, and isn't asked again
 output  reg             target_done,
 output  reg     [2:0]   target_err,
 
@@ -446,7 +447,7 @@ always @(posedge clk) begin
     // target > host command executer
 `ifndef SVP_CHIP
     target_done <= 0;
-    target_time <= target_time + 1'd1;
+    if(!target_wait) target_time <= target_time + 1'd1;
     if(target_req) target_queue <= 1;
 `endif
     case(tstate)

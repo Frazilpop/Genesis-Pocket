@@ -395,6 +395,7 @@ end
     wire    [31:0]  target_p1, target_p2, target_p3, slot_update_size;
     wire    [2:0]   target_err;
     wire    [31:0]  mdp_read_data;
+    wire            state_moving;           // from Savestate Start, or a state's header, to the game going on
 `endif
 
 core_bridge_cmd icb (
@@ -452,6 +453,7 @@ core_bridge_cmd icb (
     .target_p1              ( target_p1 ),
     .target_p2              ( target_p2 ),
     .target_p3              ( target_p3 ),
+    .target_wait            ( state_moving ),
     .target_done            ( target_done ),
     .target_err             ( target_err ),
     .slot_update            ( slot_update ),
@@ -1129,6 +1131,10 @@ wire        ss_pause_lift, ss_hold_reset, ss_load_blank;
 `ifndef SVP_CHIP
 wire        mdp_absent, mdp_playing, mdp_asked, mdp_cmd_new;
 wire [15:0] mdp_cmd;
+wire        mdp_still, mdp_stilled, mdp_ss_new;      // the music in a save state
+wire  [2:0] mdp_ss_at;
+wire [15:0] mdp_ss_q, mdp_ss_d;
+synch_3 state_moving_sync (ss_pause_lift, state_moving, clk_74a);
 `endif
 
 wire [15:0] AUDIO_L;
@@ -1211,6 +1217,12 @@ system system
 	.MDP_ASKED(mdp_asked),
 	.MDP_CMD(mdp_cmd),
 	.MDP_CMD_NEW(mdp_cmd_new),
+	.MDP_STILL(mdp_still),
+	.MDP_STILLED(mdp_stilled),
+	.MDP_SS_AT(mdp_ss_at),
+	.MDP_SS_Q(mdp_ss_q),
+	.MDP_SS_D(mdp_ss_d),
+	.MDP_SS_NEW(mdp_ss_new),
 `endif
 
 	.ROMSZ(game_bytes[24:1]),
@@ -1359,6 +1371,14 @@ mdplus_player mdplus_player (
     .absent(mdp_absent),
     .playing(mdp_playing),
     .hold(mdp_hold),
+
+    .state_moving(state_moving),
+    .still(mdp_still),
+    .stilled(mdp_stilled),
+    .ss_at(mdp_ss_at),
+    .ss_q(mdp_ss_q),
+    .ss_d(mdp_ss_d),
+    .ss_new(mdp_ss_new),
 
     .tick(music_tick),
     .music_l(music_l),

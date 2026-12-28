@@ -8,7 +8,7 @@
 #   bash tools/top-test.sh --loader      the loader's starts alone, over one game left running
 #   bash tools/top-test.sh --against rev this tree's and rev's, the same to the clock or it fails
 #   bash tools/top-test.sh --console [--against rev] [--loader] ROM [--frames N] [--every K] [--press F] [--rows N] [--composite N]
-#        [--anz V,V,... [--anz-at F]] [--card DIR]
+#        [--anz V,V,... [--anz-at F]] [--card DIR [--memory]]
 #        (--loader: started as the loader does it;
 #         --rows: Region's value as the game starts, and 4 for PAL 60 Hz; --composite: Composite Blend's;
 #         --card: MD+'s test, which tools/mdplus-test.sh console runs;
@@ -134,6 +134,7 @@ if [ "${1:-}" = "--console" ]; then
       --press)  args+=("+press=$2"); shift 2 ;;
       --rows)   args+=("+rows=$2"); shift 2 ;;
       --composite) args+=("+composite=$2"); shift 2 ;;
+      --memory) args+=("+memory"); shift ;;
       --card)   args+=("+card=$2"); shift 2 ;;
       --anz)    args+=("+anz=$2"); shift 2 ;;
       --anz-at) args+=("+anz_at=$2"); shift 2 ;;

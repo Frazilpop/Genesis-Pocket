@@ -175,6 +175,70 @@ task automatic session(input string part);
 
     end
 
+    // ---- save states: made as a track goes round, fades, waits, is being looked for, and with none ----
+    if (part == "memory") begin
+    automatic logic [15:0] s1 [1:5], s2 [1:5], s3 [1:5], s4 [1:5];
+    command(16'h15C0);
+    command(16'h1203); ms(400);
+    state_out(s1); status(1, "after a state is made"); ms(40);
+    command(16'h1308); ms(50);
+    state_out(s2, 3); status(1, "still fading"); ms(90);
+    status(0, "faded"); state_out(s3); ms(5);
+    command(16'h1108); state_out(s4);
+    playing_ends(300); ms(3);
+
+    // the track gone round, over another's sound
+    command(16'h1107); ms(60);
+    state_in(s1); status(1, "of a state's track"); ms(400);
+    // in the fade, to its end, and on from there
+    state_in(s2); status(1, "of a state in a fade"); ms(130); status(0, "of its end");
+    command(16'h1400); ms(40);
+    // waiting: silent until it is told
+    state_in(s3); status(0, "of a state that waits"); ms(30); command(16'h1400); ms(40);
+    // asked for and not yet begun: from its beginning, once
+    state_in(s4); playing_ends(300); ms(3);
+    end
+
+    if (part == "memory again") begin
+    automatic logic [15:0] s1 [1:5], s2 [1:5], s4 [1:5], s5 [1:5], old [1:5];
+    command(16'h15C0);
+    wr68(24'h03F7FA, 16'hCD54);
+    state_out(s5, 3); ms(3);
+    wr68(24'h03F7FA, 16'h0000);
+    command(16'h1203); ms(40);
+    state_out(s1, 3); ms(5);
+    command(16'h1308); ms(50);
+    state_out(s2, 3); ms(5);
+    ok(!s1[1][14] && s5[1][14], "whether the window is open");
+    // none: what plays is over, and the window is open
+    command(16'h1107); ms(60);
+    state_in(s5);
+    rd68(24'h03F7FA, there, d); ok(there && d == 16'hCD54, "the window open again");
+    status(0, "of a state with no track"); ms(20);
+    // a state from before these words: what plays goes on
+    old = '{default: 0};
+    command(16'h1107); ms(60); state_in(old); ms(40);
+    // one state on another, and a command before the first is found
+    state_in(s2, 1); state_in(s1, 1); ms(60);
+    state_in(s1, 1); command(16'h1102); ms(60);
+    // on a track's last sample when it was made: over
+    s4[1] = {8'b10100100, 8'd0} | 16'h0100; s4[2] = 16'h02FF; s4[4] = 0; s4[5] = 16'd13230;
+    state_in(s4); ms(10); status(0, "of a state at its track's end"); ms(5);
+    // the longest a state takes: a command the Pocket had isn't given up
+    command(16'h1107); pocket(0);
+    wait (icb.tstate == 8); state_moving = 1; tick(10);
+    icb.target_time = 28'h3FFFF00; n0 = asks; tick(2000);
+    ok(icb.tstate == 8, "the Pocket is not asked again while it is busy with a state");
+    state_moving = 0; icb.target_time = 0; pocket(1); ms(40);
+    // Reset Core, and a game waking: the state comes in while its .cue is looked for
+    pocket(0); console_reset = 1; tick(50); console_reset = 0;
+    @(negedge clk_74a); loading = 1; ready = 0; console_reset = 1; tick(2000); loading = 0; tick(500); ready = 1; tick(500);
+    console_reset = 0; mark("game wakes");
+    ok(hold, "waking: held for the .cue");
+    state_in(s1, 5); ms(200);
+    ok(!hold && !absent, "and it is found"); status(1, "after waking");
+    end
+
     if (part == "another") begin
     // another game while this one plays
     command(16'h1207); ms(30);

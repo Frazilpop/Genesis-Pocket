@@ -34,6 +34,12 @@ module system (
     output reg    MDP_ASKED = 0,
     output reg [15:0] MDP_CMD = 0,
     output reg    MDP_CMD_NEW = 0,
+    output reg    MDP_STILL = 0,
+    input         MDP_STILLED,
+    output reg [2:0] MDP_SS_AT = 0,
+    input  [15:0] MDP_SS_Q,
+    output reg [15:0] MDP_SS_D = 0,
+    output reg    MDP_SS_NEW = 0,
 `endif
     input  [24:1] ROMSZ,
     output reg [24:1] ROM_ADDR = 0,

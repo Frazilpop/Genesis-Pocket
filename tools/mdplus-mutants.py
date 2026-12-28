@@ -39,7 +39,7 @@ MUTANTS = [
     (P, 'one on another', 'Reset Core goes on playing', 'if (loading | reset_s | no_cue)', 'if (loading | no_cue)'),
     (B, 'lost', 'a lost command never asked again', "target_time[26] && (target_0", "0 && (target_0"),
     (P, 'files', 'a reading past the end of the file', "take_n, skew, 1'b0}", "take_n + {10'd0, skew}, 2'b00}"),
-    (P, 'files', 'a file cut short stops', 'if (looping && at > loop_at) at <= loop_at;', 'if (0) at <= loop_at;'),
+    (P, 'files', 'a file cut short stops', 'if (looping && at > loop_at) begin at', 'if (0) begin at'),
     (P, 'lost', 'a failed reading the end', "if (fails == 2'd3) begin\n                    if", "if (1) begin\n                    if"),
     (P, 'lost', 'the last track again', 'if (want_taken || (bridge_wr', 'if ((bridge_wr'),
     (P, 'lost', 'no path, no music', "folder_n == 0 && fails != 2'd3", "folder_n == 0 && 0"),
@@ -47,6 +47,21 @@ MUTANTS = [
     (P, 'long', 'the ring filled past what is played', '(1 << RING) - 2048', '(1 << RING) + 2048'),
     (A, 'slow', 'a sample lost when the ring runs dry', "if (held == 0 && !eof) filling <= 1;", "if (held == 0 && !eof) begin filling <= 1; if (!filling) taken <= taken - 1000; end"),
     (P, 'another', 'a command left over from the last game', '|| st == S_SETTLE) dropped <= 1;', '|| st == S_SETTLE) dropped <= 0;'),
+    (A, 'memory', 'the music goes on while a state is made', 'if (tick && !still)', 'if (tick)'),
+    (P, 'memory', 'where it is, a sample out', 'play_at <= at;', "play_at <= at + 1'd1;"),
+    (P, 'memory', 'where it is, once round and past the end', "looping && play_at + 1'd1 == samples ? loop_at", "0 ? loop_at"),
+    (P, 'memory', 'a state\'s track from its beginning', 'if (resume && play_at < samples) at <= play_at;', 'if (0) at <= play_at;'),
+    (P, 'memory', 'a fade gone on with at its loudest', '(resume ? resume_level : 9\'d0)', '(resume ? 9\'d256 : 9\'d0)'),
+    (P, 'memory', 'a state\'s track at once at its loudest', "resume ? 9'd0 : 9'd256;", "9'd256;"),
+    (P, 'memory', 'a fade over before it is gone on with', '(resume ? resume_level == 0 : silent)', 'silent'),
+    (A, 'memory', 'a fade that runs before the music does', 'else if (waiting) ;', ''),
+    (P, 'memory', 'a track not begun taken for one that had', "placed <= 0;\n                resume <= 0;", "placed <= 1;\n                resume <= 0;"),
+    (P, 'memory again', 'a file asked for while a state is on its way', 'S_ASK: if (!state_moving)', 'S_ASK: if (1)'),
+    (P, 'memory again', 'a track on its last sample begun again', 'else if (resume && !looping)', 'else if (0)'),
+    (P, 'memory again', 'a state from before these words stops the music', "ss_at == 3'd1 && ss_d[15])", "ss_at == 3'd1)"),
+    (P, 'memory again', 'a command on a state still starts where it was', "placed <= 0;\n                resume <= 0;", "placed <= 0;"),
+    (R, 'memory again', 'the window left as it was', 'open <= ss_d[14];', ''),
+    (B, 'memory again', 'given up while the Pocket is busy with a state', 'if(!target_wait) target_time', 'target_time'),
 ]
 SRC = [P, A, R, B, S, 'psram.sv', 'sync_fifo.sv']
 if len(sys.argv) > 1 and sys.argv[1].isdigit():
@@ -79,7 +94,7 @@ def one(args):
     card = ROOT + '/build/mdplus/card'
     try:
         r = subprocess.run([d + '/obj/Vtb', '+card=' + card, f'+out={d}/heard.txt', '+part=' + part, '+verilator+rand+reset+0'],
-                           cwd=ROOT, capture_output=True, text=True, timeout=400)
+                           cwd=ROOT, capture_output=True, text=True, timeout=1800)
         out = r.stdout
         if r.returncode == 0:
             h = subprocess.run(['python3', '-I', 'sim/mdplus/mdplus.py', 'check', card, d + '/heard.txt', part], cwd=ROOT, capture_output=True, text=True)

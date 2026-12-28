@@ -13,6 +13,9 @@ module mdplus_audio #(
 
     // from mdplus_player.sv
     input  wire        start,           // one clock: a new track, from the ring's beginning
+    input  wire  [8:0] start_level,     // as loud as this, of 256
+    input  wire        still,           // a save state being made: held where it is, what is heard with it
+    output reg         stilled = 0,
     input  wire        on,              // it plays; when this drops, it is hushed in 5 ms
     input  wire        rate48,          // the file is at 48,000 already
     input  wire [RING:0] written,         // samples put in the ring since `start`, as a count that wraps
@@ -24,6 +27,8 @@ module mdplus_audio #(
     output wire        silent,          // hushed
     output wire        ended,           // the ring is played out, and it was the file's end
     output wire [RING:0] held,            // samples in the ring
+    output reg         one = 0,         // one clock: a sample taken from it
+    output reg  [8:0]  level = 0,       // how loud: 0 to 256, a step a sample when it is to be quick
 
     // the PSRAM's words, a side at a time
     output reg         rd = 0,
@@ -35,8 +40,7 @@ module mdplus_audio #(
     output reg signed [15:0] music_r = 0
 );
 
-// ---- how loud: 0 to 256, a step a sample when it is to be quick ----
-reg  [8:0]  level = 0;
+// ---- a fade's steps ----
 reg  [10:0] fade_acc = 0;
 wire [10:0] fade_step = {1'b0, fade, 2'b00} + {3'd0, fade};      // 5 for each 75th: 640 samples over 256 steps, twice
 
@@ -55,6 +59,7 @@ assign ended = over && tail[4];
 reg  [3:0]  past_at = 0;                // the oldest, where the next one goes
 reg  [4:0]  past_n = 0;                 // how many are this track's
 reg  [15:0] left = 0;
+wire        waiting = filling && past_n == 0;   // not begun: nothing in the ring to start with yet
 
 reg  [7:0]  place = 0;                  // of 160, between two samples of the CD's
 wire [8:0]  place_next = {1'b0, place} + (rate48 ? 9'd160 : 9'd147);
@@ -152,7 +157,10 @@ reg  [17:0] gain = 0;
 reg signed [39:0] scaled = 0;
 wire signed [21:0] acc_top = 22'(acc >>> 13);
 
+
 always @(posedge clk) begin
+    one <= 0;
+    stilled <= still && st == IDLE;
     v1 <= 0;
     c1 <= SINC[{row_k, tap_k}];
     s1 <= !past_mine ? 16'd0 : side ? past_q[31:16] : past_q[15:0];
@@ -166,11 +174,12 @@ always @(posedge clk) begin
     if (held == 0 && !eof) filling <= 1;
 
     case (st)
-        IDLE: if (tick) begin
+        IDLE: if (tick && !still) begin
             if (!on)                   begin if (level != 0) level <= level - 1'd1; end
-            else if (!down)            begin if (!level[8]) level <= level + 1'd1; end
+            else if (!down)            begin if (!level[8] && !waiting) level <= level + 1'd1; end
             else if (level != 0) begin
                 if (fade == 0) level <= level - 1'd1;
+                else if (waiting) ;             // (a fade gone on with, not before it is heard)
                 else if (fade_acc + 11'd2 >= fade_step) begin
                     level <= level - 1'd1;
                     fade_acc <= fade_acc + 11'd2 - fade_step;
@@ -184,7 +193,7 @@ always @(posedge clk) begin
             n <= 0;
             side <= 0;
             acc <= 0;
-            if (level == 0 || (filling && past_n == 0)) begin   // held where it is, or not begun: zeros out
+            if (level == 0 || waiting) begin   // held where it is, or not begun: zeros out
                 music_l <= 0;
                 music_r <= 0;
                 st <= IDLE;
@@ -219,6 +228,7 @@ always @(posedge clk) begin
             past_at <= past_at + 1'd1;
             if (!past_n[4]) past_n <= past_n + 1'd1;
             taken <= taken + 1'd1;
+            one <= 1;
             st <= SUM;
         end
 
@@ -243,7 +253,7 @@ always @(posedge clk) begin
 
     if (fade_new) fade_acc <= 0;
     if (start) begin                    // (only while it is silent, so nothing is on its way)
-        level <= down ? 9'd0 : 9'd256;
+        level <= start_level;
         taken <= 0;
         past_n <= 0;
         tail <= 0;

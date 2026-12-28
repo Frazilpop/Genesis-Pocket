@@ -8,6 +8,7 @@
 //   - The window isn't there when the game has no .cue (absent), so a patch that looks
 //     for MD+ finds a plain cartridge and plays its own music.
 //   - The status is 1 or 0 and nothing else, as games test the whole word for zero.
+//   - A save state has whether the window is open, beside the music's own words.
 //
 //   3F7FA  CD54 opens the window, anything else shuts it; reads back CD54 while it is open
 //   3F7FE  the command: its number in the high byte, its parameter in the low. Reads 0,
@@ -32,6 +33,11 @@ module md_plus
 	output            hit,        // the window answers this read, with q
 	output reg [15:0] q,
 
+	// a save state's first word of these five (system.sv): in it, and written back
+	output            ss_open,
+	input             ss_we,
+	input      [15:0] ss_d,
+
 	output reg        asked = 0,  // the window was opened once, by a game or a patch
 	input             loading,
 	output reg [15:0] cmd = 0,
@@ -45,6 +51,7 @@ localparam [23:1] A_ID0     = 23'h1FBFB,
                   A_COMMAND = 23'h1FBFF;
 
 reg open = 0;
+assign ss_open = open;
 
 assign hit = open & rnw & a[23:12] == A_ID0[23:12] & a[11:1] >= A_ID0[11:1];
 
@@ -68,6 +75,10 @@ always @(posedge clk) begin
 			cmd <= d;
 			cmd_new <= ~cmd_new;
 		end
+	end
+	if (ss_we & ss_d[15]) begin
+		open <= ss_d[14];
+		if (ss_d[14] | ss_d[13]) asked <= 1;    // (a game the ROM doesn't tell: its .cue is looked for)
 	end
 	if (reset | absent) open <= 0;
 	if (loading) asked <= 0;

@@ -117,6 +117,14 @@ module system
 	output        MDP_ASKED,
 	output [15:0] MDP_CMD,
 	output        MDP_CMD_NEW,
+	// and the music in a save state, words 1 to 5: held still while the console is frozen
+	// for a save, read a word at a time, and written, a word with each turn of MDP_SS_NEW
+	output reg    MDP_STILL = 0,
+	input         MDP_STILLED,
+	output  [2:0] MDP_SS_AT,
+	input  [15:0] MDP_SS_Q,
+	output [15:0] MDP_SS_D,
+	output reg    MDP_SS_NEW = 0,
 `endif
 
 	input  [24:1] ROMSZ,
@@ -1026,7 +1034,7 @@ wire [15:0] i2c_q = EEPROM_MAP == 3 ? {14'd0, i2c_o, 1'b0} : i2c_d7 ? {8'd0, i2c
 
 `ifndef SVP_CHIP
 // MD+: its window over the ROM at 3F7F6 (md_plus.sv), for the 68000 alone
-wire        mdp_hit;
+wire        mdp_hit, mdp_open;
 wire [15:0] mdp_q;
 
 md_plus md_plus
@@ -1041,6 +1049,9 @@ md_plus md_plus
 	.playing(MDP_PLAYING),
 	.hit(mdp_hit),
 	.q(mdp_q),
+	.ss_open(mdp_open),
+	.ss_we(ss_mdp_we && MDP_SS_AT == 1),
+	.ss_d(ss_wd),
 	.asked(MDP_ASKED),
 	.loading(LOADING),
 	.cmd(MDP_CMD),
@@ -1913,6 +1924,18 @@ assign ss_sram_a   = o_sram[15:0];
 assign ss_sram_we  = e_w0 && in_sram;
 assign ss_i2c_a    = o_con[1:0] - 2'd1;
 assign ss_i2c_we   = e_w0 && in_con && o_con >= 13 && o_con <= 15;
+`ifndef SVP_CHIP
+// MD+'s five words, zeros for a game without it. What is written stays on ss_wd, 24 clocks
+// at least, for the player on its own clock
+wire   ss_mdp      = MDP_ROM | MDP_ASKED;
+wire   ss_mdp_we   = e_w0 && in_con && o_con >= 17 && o_con <= 21;
+assign MDP_SS_AT   = o_con[2:0];
+assign MDP_SS_D    = ss_wd;
+always @(posedge MCLK) begin
+	MDP_STILL <= ss_st == SS_FROZEN || ss_st == SS_UNSCAN || (ss_st == SS_WAIT && ~ss_loaded);
+	if (ss_mdp_we) MDP_SS_NEW <= ~MDP_SS_NEW;
+end
+`endif
 assign ss_zram_a   = {ea[11:0], e_cnt >= 5'd8};       // a word's first byte, then from e_cnt 8 its second
 assign ss_zram_we  = wr_busy && in_zram && (e_cnt == 0 || e_cnt == 8);
 assign ss_svp_a    = ea[9:0];
@@ -1961,7 +1984,11 @@ wire ss_okB     = mstate == MBUS_IDLE && zstate == 0 && Z80_BR_N && Z80_BGACK_N 
 wire ss_vcnt_1fe = vdp_ss_pos[21:13] == 9'h1FE;
 
 assign SS_STATUS = ss_err ? 2'd3 : ss_st == SS_RUN ? 2'd0 :
-                   (ss_st == SS_FROZEN && ss_cnt > 6 && ss_svp_ok) || ss_st == SS_WAIT ? 2'd2 : 2'd1;
+                   (ss_st == SS_FROZEN && ss_cnt > 6 && ss_svp_ok
+`ifndef SVP_CHIP
+                    && (~ss_mdp | MDP_STILLED)
+`endif
+                   ) || ss_st == SS_WAIT ? 2'd2 : 2'd1;
 
 always @(posedge MCLK) begin
 	// pulses
@@ -2052,6 +2079,10 @@ always @(posedge MCLK) begin
 				12: SS_DO <= {13'd0, i2c_read_map, i2c_scl, i2c_sda};
 				13,14,15: SS_DO <= ss_i2c_q;
 				16: SS_DO <= {5'd0, rfs_pend, refresh_timer};
+`ifndef SVP_CHIP
+				17: if (ss_mdp) SS_DO <= {1'b1, mdp_open, MDP_SS_Q[13:0]};
+				18,19,20,21: if (ss_mdp) SS_DO <= MDP_SS_Q;
+`endif
 				default: ;
 			endcase
 			if (in_68k) begin

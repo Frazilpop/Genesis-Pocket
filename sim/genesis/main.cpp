@@ -274,6 +274,7 @@ int main(int argc, char **argv) {
   top->ROMSZ = bytes.size() / 2;
 #ifndef SVP_CHIP
   top->MDP_ABSENT = 1;   // no files here to play MD+'s music from: a plain cartridge
+  top->MDP_STILLED = 1; top->MDP_SS_Q = 0;
 #endif
   top->ROM_ACK2 = 0; top->ROM_DATA2 = 0;
   top->SS_SAVE = 0; top->SS_LOAD = 0; top->SS_GO = 0; top->SS_RD = 0; top->SS_WR = 0; top->SS_ADDR = 0; top->SS_DI = 0;

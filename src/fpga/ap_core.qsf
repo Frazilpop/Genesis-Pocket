@@ -316,7 +316,7 @@ set_global_assignment -name FITTER_EFFORT "STANDARD FIT"
 # What comes from another clock goes through registers and nothing else: Quartus makes a RAM
 # of three in a row, synch_3's, when there are enough of them
 set_instance_assignment -name AUTO_SHIFT_REGISTER_RECOGNITION OFF -to "*|synch_3:*"
-set_global_assignment -name SEED 2
+set_global_assignment -name SEED 4
 set_global_assignment -name ROUTER_LCELL_INSERTION_AND_LOGIC_DUPLICATION ON
 
 # Assembler Assignments

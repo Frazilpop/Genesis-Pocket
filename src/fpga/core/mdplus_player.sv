@@ -22,6 +22,16 @@
 // Every word the Pocket writes says by its address what it is, so a command asked twice
 // (core_bridge_cmd.v asks again if no answer comes) does no harm.
 //
+// A save state has five words of this: what was asked for, the sample of the file the music
+// is at, and how loud it is. It is held on that sample while the state is made. One that is
+// loaded starts the track from there as any track is started, once the state is in: the Pocket
+// answers no command while it is busy with a state, so none is begun then (`state_moving`).
+//
+//   1  13 a track is on, 12 paused or on the way there, 11 round and round, 10 word 4 and 5
+//      are good (it had begun), 8-0 how loud. (15 and 14 are system.sv's: these words are
+//      there, and the window is open)
+//   2  the track, the volume     3  the fade     4, 5  the sample, high and low
+//
 //   0x20000000  the path: 256 bytes and two words, read back for 0192
 //   0x21000000  the .cue's text
 //   0x22000000  the .wav's header, 28 bytes at a time
@@ -68,6 +78,15 @@ module mdplus_player #(
     output wire        playing,
     output reg         hold = 0,        // clk_74a: the console to wait in reset
 
+    // save states, on the console's clock but for the first
+    input  wire        state_moving,    // clk_74a: one on its way, out or in
+    input  wire        still,
+    output wire        stilled,
+    input  wire  [2:0] ss_at,
+    output reg  [15:0] ss_q,
+    input  wire [15:0] ss_d,
+    input  wire        ss_new,          // turns over with each word written; the word stays a while
+
     // the sound
     input  wire        tick,
     output wire signed [15:0] music_l,
@@ -84,8 +103,8 @@ module mdplus_player #(
 // The console's commands
 ///////////////////////////////////////////////////////////////////////////////
 
-wire marked_s, asked_s, reset_s, cmd_new_s;
-synch_3 #(.WIDTH(4)) in_s ({marked, asked, console_reset, cmd_new}, {marked_s, asked_s, reset_s, cmd_new_s}, clk_74a);
+wire marked_s, asked_s, reset_s, cmd_new_s, still_s, ss_new_s;
+synch_3 #(.WIDTH(6)) in_s ({marked, asked, console_reset, cmd_new, still, ss_new}, {marked_s, asked_s, reset_s, cmd_new_s, still_s, ss_new_s}, clk_74a);
 
 reg        cmd_was = 0;
 wire       cmd_go = cmd_new_s != cmd_was;    // (cmd holds still long before and after its toggle)
@@ -99,8 +118,20 @@ reg  [7:0] fade = 0;
 reg        fade_new = 0;
 reg  [7:0] volume = 8'hFF;
 
+// where it is, for a save state
+reg        ss_was = 0;
+wire       ss_go = ss_new_s != ss_was;
+reg        ss_ok = 0, ss_act = 0;   // (a state being loaded) it has these words; a track is on in it
+reg        placed = 0;          // play_at is the track's
+reg        resume = 0;          // it is to start from there, this loud
+reg  [8:0] resume_level = 0;
+reg [29:0] play_at = 0;         // the sample of the file next heard
+reg  [8:0] start_level = 0;
+wire [8:0] level;
+wire       one, starting, still_now;
+
 wire       silent, ended;
-wire       paused = down && (fade == 0 || silent);
+wire       paused = down && (fade == 0 || (resume ? resume_level == 0 : silent));
 
 reg        no_cue = 0;
 reg        track_over = 0;      // one clock: played to its end, or its files are no good
@@ -112,6 +143,38 @@ always @(posedge clk_74a) begin
     if (want_taken) want <= 0;
     if (track_over && !want) act <= 0;
 
+    if (one && on) play_at <= looping && play_at + 1'd1 == samples ? loop_at : play_at + 1'd1;
+    if (starting) begin
+        play_at <= at;
+        placed <= 1;
+        resume <= 0;
+        // (what is gone on with comes up in 5 ms, but in the middle of a fade)
+        start_level <= down ? (resume ? resume_level : 9'd0) : resume ? 9'd0 : 9'd256;
+    end
+
+    ss_was <= ss_new_s;
+    if (ss_go && ss_at == 3'd1) ss_ok <= ss_d[15];
+    if (ss_go && ss_at == 3'd1 && ss_d[15]) begin       // what plays is hushed at once
+        act <= 0;
+        want <= 0;
+        resume <= 0;
+        {ss_act, down, want_loop, placed} <= ss_d[13:10];
+        resume_level <= ss_d[8:0];
+    end
+    if (ss_go && ss_ok)
+        case (ss_at)
+            3'd2: {want_track, volume} <= ss_d;
+            3'd3: begin fade <= ss_d[15:8]; fade_new <= 1; end
+            3'd4: play_at[29:16] <= ss_d[13:0];
+            3'd5: begin
+                play_at[15:0] <= ss_d;
+                act <= ss_act;
+                want <= ss_act;
+                resume <= ss_act && placed;
+            end
+            default: ;
+        endcase
+
     if (cmd_go)
         case (cmd[15:8])
             8'h11, 8'h12: begin                         // play once, or for ever
@@ -120,6 +183,8 @@ always @(posedge clk_74a) begin
                 want_track <= cmd[7:0];
                 want_loop <= cmd[9];
                 down <= 0;
+                placed <= 0;
+                resume <= 0;
             end
             8'h13: if (!paused) begin                   // stop, or fade and stop
                 down <= 1;
@@ -139,7 +204,17 @@ always @(posedge clk_74a) begin
     end
 end
 
-synch_3 #(.WIDTH(2)) out_s ({no_cue, act && !paused}, {absent, playing}, clk_sys);
+synch_3 #(.WIDTH(3)) out_s ({no_cue, act && !paused, still_now}, {absent, playing, stilled}, clk_sys);
+
+// (all of it holds still from `stilled` on, long before it is read)
+always @*
+    case (ss_at)
+        3'd1:    ss_q = {2'b00, act, down, want_loop, placed, 1'b0, resume ? resume_level : level};
+        3'd2:    ss_q = {want_track, volume};
+        3'd3:    ss_q = {fade, 8'd0};
+        3'd4:    ss_q = {2'b00, play_at[29:16]};
+        default: ss_q = play_at[15:0];
+    endcase
 
 ///////////////////////////////////////////////////////////////////////////////
 // The text the Pocket writes, a character a clock: a word is 88 clocks apart at least
@@ -456,6 +531,7 @@ reg        looping = 0;
 reg  [1:0] where = 0;
 reg [18:0] where_75 = 0;
 assign want_taken = st == S_READY && want;
+assign starting = st == S_START && act && !want && silent;
 wire [28:0] where_s = where_75 * (fmt_48 ? 10'd640 : 10'd588);
 reg [28:0] where_q = 0;
 
@@ -565,14 +641,16 @@ always @(posedge clk_74a) begin
             where_q <= where_s;
             where_75 <= cue_start + cue_loop_at;
             if (where == 2'd1) at <= {1'b0, where_q} < samples ? {1'b0, where_q} : 30'd0;
-            if (where == 2'd2) begin
-                loop_at <= {1'b0, where_q} < samples ? {1'b0, where_q} : at;
+            if (where == 2'd2) loop_at <= {1'b0, where_q} < samples ? {1'b0, where_q} : at;
+            if (where == 2'd3) begin
                 st <= S_START;
+                if (resume && play_at < samples) at <= play_at;
+                else if (resume && !looping) begin track_over <= 1; st <= S_READY; end     // it was on its last
             end
         end
 
         S_START: if (!act || want) st <= S_READY;
-        else if (silent) begin
+        else if (starting) begin
             start <= 1;
             on <= 1;
             eof <= 0;
@@ -597,7 +675,7 @@ always @(posedge clk_74a) begin
             if (err != 0) begin
                 fails <= fails + 1'd1;
                 if (fails == 2'd3) begin
-                    if (looping && at > loop_at) at <= loop_at;
+                    if (looping && at > loop_at) begin at <= loop_at; samples <= at; end
                     else eof <= 1;
                 end
             end
@@ -612,7 +690,7 @@ always @(posedge clk_74a) begin
             end
         end
 
-        S_ASK: begin target_req <= 1; st <= S_WAIT; end
+        S_ASK: if (!state_moving) begin target_req <= 1; st <= S_WAIT; end
         S_WAIT: if (target_done) begin err <= target_err; settle <= 5'd31; st <= S_SETTLE; end
         S_SETTLE: begin
             settle <= settle - 1'd1;
@@ -689,6 +767,9 @@ mdplus_audio #(.RING(RING)) audio (
     .clk(clk_74a),
     .tick(tick),
     .start(start),
+    .start_level(start_level),
+    .still(still_s),
+    .stilled(still_now),
     .on(on),
     .rate48(fmt_48),
     .written(written),
@@ -700,6 +781,8 @@ mdplus_audio #(.RING(RING)) audio (
     .silent(silent),
     .ended(ended),
     .held(held),
+    .one(one),
+    .level(level),
     .rd(ram_rd),
     .rd_addr(ram_rd_at),
     .rd_done(ram_rd_v),

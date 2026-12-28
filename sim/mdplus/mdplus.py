@@ -187,7 +187,25 @@ class Ear:
                 self.h.append((int(a), int(b)))
         self.checks = self.failed = 0
         self.worst = 0.0
+        self.held = {}
+        for m, (_, t) in enumerate(self.marks):
+            if t.startswith('state'):
+                self.hold(m)
         self.compared = 0
+
+    def hold(self, m):
+        """a state made: one sample is heard over and over from mark m to the next. All but one of them
+        out, and what is left should go on as if it had never been"""
+        a, b = max(0, self.marks[m][0] - 3), self.marks[m + 1][0]
+        i = next(k for k in range(a, b) if len(set(self.h[k:k + 20])) == 1)
+        j = i
+        while j + 1 < len(self.h) and self.h[j + 1] == self.h[i]:
+            j += 1
+        if self.h[i] == (0, 0):
+            j = b                       # (nothing to be heard: the time it took)
+        del self.h[i + 1:j + 1]
+        self.held[m] = i
+        self.marks = [(k if n <= m else max(i + 1, k - (j - i)), t) for n, (k, t) in enumerate(self.marks)]
 
     def ok(self, cond, what):
         self.checks += 1
@@ -209,7 +227,7 @@ class Ear:
         """the track that mark m asks for, and the commands after it, up to one that `until` names"""
         at = self.marks[m][0]
         n = m + 1
-        stop = (lambda t: t.startswith('cmd 11') or t.startswith('cmd 12') or t in ('ended', 'nothing', 'reset', 'away') or t.startswith('console') or t.startswith('game'))
+        stop = (lambda t: t.startswith('cmd 11') or t.startswith('cmd 12') or (t.startswith('load') and t[5] != '0') or t in ('ended', 'nothing', 'reset', 'away') or t.startswith('console') or t.startswith('game'))
         # (what came before is hushed in 5 ms: past it, if there was anything)
         i = at
         if any(h != (0, 0) for h in self.h[max(0, at - 4):at + 8]):
@@ -234,6 +252,11 @@ class Ear:
             t_at, t = self.marks[n]
             if stop(t):
                 break
+            if t.startswith('state') and self.held[n] >= i:
+                w = [int(x, 16) for x in t.split()[1:]]
+                worst = max(worst, self.match(p, i, self.held[n] + 1))
+                i = self.held[n] + 1
+                self.ok((w[3] << 16 | w[4], w[0] & 511) == (p.at, p.level), f'{what}: the state has sample {w[3] << 16 | w[4]} at {w[0] & 511}, and {p.at} at {p.level} was heard')
             if t.startswith('cmd') and t_at > i:
                 worst = max(worst, self.match(p, i, t_at - 3))
                 i = t_at - 3
@@ -275,6 +298,9 @@ def check(d, heard, part):
             ('cmd 1101', whole(t1), 'the console: played once'),
             ('cmd 1203', lambda: Player(t3, 4 * 588, 9 * 588), 'the console: round, faded, on, stopped, on, softer'),
             ('cmd 1209', lambda: Player(t9, 0, 0, volume=201), 'the console: another, as soft as the last was made, stopped')],
+        'loaded': [
+            ('load', None, 'the console, a state loaded: round, faded, on, stopped, on, softer'),
+            ('cmd 1209', lambda: Player(t9, 0, 0, volume=201), 'and another after it')],
         'files': [
             ('cmd 1204', whole(t4, 0, 160), 'REM NOLOOP, at 48,000'),
             ('cmd 1111', whole(t17), 'a name with no quotes, in a folder, from Windows'),
@@ -295,6 +321,24 @@ def check(d, heard, part):
             ('cmd 1108', t8_from, 'after an answer lost'),
             ('cmd 1102', whole(t2), 'over readings that fail'),
             ('cmd 1103', None, 'a .cue that can\'t be read')],
+        'memory': [
+            ('cmd 1203', lambda: Player(t3, 4 * 588, 9 * 588, volume=193), 'round, faded, a state made in each'),
+            ('cmd 1108', lambda: Player(t8, 77 * 588, None, volume=193), 'a state made before it began'),
+            ('cmd 1107', lambda: Player(t7, 0, 0, volume=193), 'another, before a state is loaded'),
+            ('load', None, 'round, from a state'),
+            ('load', None, 'in a fade, from a state, and on'),
+            ('load', None, 'waiting, from a state, and on'),
+            ('load', None, 'not yet begun, from a state')],
+        'memory again': [
+            ('cmd 1203', lambda: Player(t3, 4 * 588, 9 * 588, volume=193), 'a state made as it plays, and in a fade'),
+            ('cmd 1107', lambda: Player(t7, 0, 0, volume=193), 'another'),
+            ('load', None, 'a state with no track'),
+            ('cmd 1107', lambda: Player(t7, 0, 0, volume=193), 'over a state from before these words'),
+            ('load', 0, ''), ('load', None, 'one state on another'),
+            ('load', 0, ''), ('cmd 1102', lambda: Player(t2, volume=193), 'a command on a state'),
+            ('load', None, 'a state at its track\'s end'),
+            ('cmd 1107', 0, ''),
+            ('load', None, 'waking')],
         'long': [('cmd 1107', 'long', 'the ring round and round, the Pocket away')],
         'slow': [('cmd 1102', 'slow', 'read slower than it plays')],
         'another': [
@@ -303,14 +347,35 @@ def check(d, heard, part):
             ('cmd 1207', lambda: Player(t7, 0, 0), 'before a game that comes over a command'),
             ('cmd 1101', whole(t1), 'a ROM with no extension')],
     }[part.replace('longest', 'long')]
-    plays = [i for i, (_, t) in enumerate(e.marks) if t.startswith('cmd 11') or t.startswith('cmd 12')]
-    e.ok([e.marks[i][1] for i in plays] == [w[0] for w in want], 'the tracks asked for are the ones looked for')
+    plays = [i for i, (_, t) in enumerate(e.marks) if t.startswith(('cmd 11', 'cmd 12')) or (t.startswith('load') and t[5] != '0')]
+    e.ok([e.marks[i][1][:len(w[0])] for i, w in zip(plays, want)] == [w[0] for w in want] and len(plays) == len(want), 'the tracks asked for are the ones looked for')
     # up to the first track there is nothing
     e.ok(all(h == (0, 0) for h in e.h[:e.marks[plays[0]][0] if plays else len(e.h)]), 'silence until a track is played')
     for m, (_, how, what) in zip(plays, want):
         at = e.marks[m][0]
         end = e.marks[m + 1][0] if m + 1 < len(e.marks) else len(e.h)
         if how == 0:
+            continue
+        if e.marks[m][1].startswith('load'):
+            w = [int(x, 16) for x in e.marks[m][1].split()[1:]]
+            on, down, loop, placed, level = w[0] >> 13 & 1, w[0] >> 12 & 1, w[0] >> 11 & 1, w[0] >> 10 & 1, w[0] & 511
+            k, vol, at = w[1] >> 8, w[1] & 255, w[3] << 16 | w[4]
+            if not on or (k == 2 and at >= len(t2)):
+                e.ok(all(h == (0, 0) for h in e.h[e.marks[m][0] + 262:end]), f'{what}: silence')
+                continue
+            # (what each track is, by its number: its sound, where it starts, where it goes round to)
+            src, start, back = {3: (t3, 4 * 588, 9 * 588), 8: (t8, 77 * 588, 0)}[k]
+            p = Player(src, at if placed else start, back if loop else None, volume=vol + (vol >> 7))
+            p.down, p.fade = bool(down), w[2] >> 8
+            p.level = (level if down else 0) if placed else 256
+            on = m
+            if down and level == 0:
+                on = next(j for j in range(m, len(e.marks)) if e.marks[j][1] == 'cmd 1400')
+                e.ok(all(h == (0, 0) for h in e.h[e.marks[m][0] + 262:e.marks[on][0]]), f'{what}: silence while it waits')
+                p.down = False
+            r = e.track(on, p, what)
+            if r and not loop:
+                e.ok(r[0].at == len(src), f'{what}: to its last sample')
             continue
         if how is None:         # what was playing is hushed in 256 samples, and nothing comes
             e.ok(all(h == (0, 0) for h in e.h[at + 262:end]), f'{what}: silence')
